@@ -10,11 +10,13 @@ import { ChoiceGroup, ColorField, ImagePicker, NumberField, Section } from "./pa
 import {
   ELEMENT_TYPE_LABEL,
   FONTS,
+  FONT_GROUPS,
   LIMITS,
   LINE_ORIENTATION_LABEL,
   LINE_STYLE_LABEL,
   ORIENTATION_LABEL,
   VARIABLES,
+  VARIABLE_GROUPS,
   fontDef,
   type Align,
   type CertificateElement,
@@ -177,20 +179,27 @@ function TextProps({ el, onUpdate }: { el: TextEl; onUpdate: PropertiesPanelProp
         </div>
         <div className="space-y-1">
           <p className="text-xs font-medium leading-none">Inserir variável</p>
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Variáveis">
-            {VARIABLES.map((variable) => (
-              <Button
-                key={variable.key}
-                type="button"
-                size="sm"
-                variant="soft"
-                className="font-mono pointer-coarse:h-11"
-                title={variable.label}
-                aria-label={`Inserir ${variable.token} (${variable.label})`}
-                onClick={() => insertVariable(variable.token)}
-              >
-                {variable.token}
-              </Button>
+          <div className="space-y-2" role="group" aria-label="Variáveis">
+            {VARIABLE_GROUPS.map((group) => (
+              <div key={group} role="group" aria-label={`Variáveis: ${group}`} className="space-y-1">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{group}</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {VARIABLES.filter((variable) => variable.group === group).map((variable) => (
+                    <Button
+                      key={variable.key}
+                      type="button"
+                      size="sm"
+                      variant="soft"
+                      className="font-mono pointer-coarse:h-11"
+                      title={variable.label}
+                      aria-label={`Inserir ${variable.token} (${variable.label})`}
+                      onClick={() => insertVariable(variable.token)}
+                    >
+                      {variable.token}
+                    </Button>
+                  ))}
+                </div>
+              </div>
             ))}
           </div>
           <p className="text-xs text-muted-foreground">
@@ -210,10 +219,14 @@ function TextProps({ el, onUpdate }: { el: TextEl; onUpdate: PropertiesPanelProp
             value={el.fontKey}
             onChange={(event) => set({ fontKey: event.target.value as TextEl["fontKey"] }, "fontKey")}
           >
-            {FONTS.map((f) => (
-              <option key={f.key} value={f.key}>
-                {f.label}
-              </option>
+            {FONT_GROUPS.map((group) => (
+              <optgroup key={group} label={group}>
+                {FONTS.filter((f) => f.group === group).map((f) => (
+                  <option key={f.key} value={f.key}>
+                    {f.label}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </NativeSelect>
         </div>

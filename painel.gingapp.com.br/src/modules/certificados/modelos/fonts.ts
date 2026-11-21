@@ -27,6 +27,60 @@ const LOADERS: Record<FontKey, (() => Promise<unknown>)[]> = {
     () => import("@fontsource/montserrat/latin-700-italic.css"),
   ],
   greatvibes: [() => import("@fontsource/great-vibes/latin-400.css")],
+  cormorant: [
+    () => import("@fontsource/cormorant-garamond/latin-400.css"),
+    () => import("@fontsource/cormorant-garamond/latin-700.css"),
+    () => import("@fontsource/cormorant-garamond/latin-400-italic.css"),
+    () => import("@fontsource/cormorant-garamond/latin-700-italic.css"),
+  ],
+  ebgaramond: [
+    () => import("@fontsource/eb-garamond/latin-400.css"),
+    () => import("@fontsource/eb-garamond/latin-700.css"),
+    () => import("@fontsource/eb-garamond/latin-400-italic.css"),
+    () => import("@fontsource/eb-garamond/latin-700-italic.css"),
+  ],
+  baskerville: [
+    () => import("@fontsource/libre-baskerville/latin-400.css"),
+    () => import("@fontsource/libre-baskerville/latin-700.css"),
+    () => import("@fontsource/libre-baskerville/latin-400-italic.css"),
+    () => import("@fontsource/libre-baskerville/latin-700-italic.css"),
+  ],
+  merriweather: [
+    () => import("@fontsource/merriweather/latin-400.css"),
+    () => import("@fontsource/merriweather/latin-700.css"),
+    () => import("@fontsource/merriweather/latin-400-italic.css"),
+    () => import("@fontsource/merriweather/latin-700-italic.css"),
+  ],
+  cinzeldecorative: [
+    () => import("@fontsource/cinzel-decorative/latin-400.css"),
+    () => import("@fontsource/cinzel-decorative/latin-700.css"),
+  ],
+  pinyon: [
+    () => import("@fontsource/pinyon-script/latin-400.css"),
+  ],
+  alexbrush: [
+    () => import("@fontsource/alex-brush/latin-400.css"),
+  ],
+  dancing: [
+    () => import("@fontsource/dancing-script/latin-400.css"),
+    () => import("@fontsource/dancing-script/latin-700.css"),
+  ],
+  parisienne: [
+    () => import("@fontsource/parisienne/latin-400.css"),
+  ],
+  poppins: [
+    () => import("@fontsource/poppins/latin-400.css"),
+    () => import("@fontsource/poppins/latin-700.css"),
+    () => import("@fontsource/poppins/latin-400-italic.css"),
+    () => import("@fontsource/poppins/latin-700-italic.css"),
+  ],
+  oswald: [
+    () => import("@fontsource/oswald/latin-400.css"),
+    () => import("@fontsource/oswald/latin-700.css"),
+  ],
+  bebas: [
+    () => import("@fontsource/bebas-neue/latin-400.css"),
+  ],
 };
 
 const loading = new Map<FontKey, Promise<void>>();

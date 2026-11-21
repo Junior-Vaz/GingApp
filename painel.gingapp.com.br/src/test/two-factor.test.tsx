@@ -125,3 +125,20 @@ describe("rótulos de auditoria do 2FA", () => {
     expect(ACTION_OPTIONS.some((option) => option.value === "AUDIT_PURGE")).toBe(true);
   });
 });
+
+describe("rótulos de auditoria dos certificados em lote", () => {
+  it("traduz as 6 ações novas e as inclui no filtro de ação", () => {
+    const expected: Record<string, string> = {
+      CERTIFICATE_BULK_CREATE: "Certificados criados em lote",
+      CERTIFICATE_RELEASE: "Certificado liberado",
+      CERTIFICATE_UNRELEASE: "Liberação do certificado retirada",
+      CERTIFICATE_SIGNED_UPLOAD: "Certificado assinado enviado",
+      CERTIFICATE_SIGNED_DELETE: "Certificado assinado removido",
+      CERTIFICATE_EXPORT: "Certificados exportados (ZIP)",
+    };
+    for (const [code, label] of Object.entries(expected)) {
+      expect(actionLabel(code), code).toBe(label);
+      expect(ACTION_OPTIONS.some((option) => option.value === code), code).toBe(true);
+    }
+  });
+});

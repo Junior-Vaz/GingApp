@@ -357,6 +357,52 @@ describe("TemplateEditorPage", () => {
     expect(within(el("texto-principal")).getByText("Olá Batizado e troca de corda")).toBeInTheDocument();
   });
 
+  it("chips agrupados: as 14 variáveis em 5 grupos; as novas inserem e a prévia usa os exemplos do contrato", async () => {
+    await renderEditor();
+    select("texto-principal");
+    editText("");
+    const chips = screen.getByRole("group", { name: "Variáveis" });
+    expect(within(chips).getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual([
+      "Variáveis: Aluno",
+      "Variáveis: Certificado",
+      "Variáveis: Graduação",
+      "Variáveis: Evento",
+      "Variáveis: Data e verificação",
+    ]);
+    expect(within(chips).getAllByRole("button")).toHaveLength(14);
+    const grupoAluno = within(chips).getByRole("group", { name: "Variáveis: Aluno" });
+    expect(within(grupoAluno).getAllByRole("button").map((b) => b.textContent)).toEqual(["{aluno}", "{apelido}", "{nomeCompleto}"]);
+    for (const token of ["apelido", "nomeCompleto", "cordaAtual", "proximaCorda", "evento", "dataEvento"]) {
+      fireEvent.click(screen.getByRole("button", { name: new RegExp(`^Inserir \\{${token}\\}`) }));
+    }
+    expect(screen.getByRole("textbox", { name: "Conteúdo do texto" })).toHaveValue(
+      "{apelido}{nomeCompleto}{cordaAtual}{proximaCorda}{evento}{dataEvento}",
+    );
+    const preview = el("texto-principal").textContent ?? "";
+    expect(preview).toContain("MariaMaria da Silva SantosCorda VerdeCorda Verde e AmarelaBatizado 2026");
+    // nenhuma das variáveis novas é tratada como desconhecida
+    expect(screen.queryByText(/variável desconhecida/i)).toBeNull();
+  });
+
+  it("seletor de fonte agrupado (Sem serifa / Serifa / Manuscrita / Destaque) com as 18 fontes", async () => {
+    await renderEditor();
+    select("texto-principal");
+    const fonte = screen.getByLabelText("Fonte");
+    expect(within(fonte).getAllByRole("group").map((g) => g.getAttribute("label"))).toEqual(["Sem serifa", "Serifa", "Manuscrita", "Destaque"]);
+    expect(within(fonte).getAllByRole("option")).toHaveLength(18);
+    const optionsOf = (group: string) =>
+      within(within(fonte).getAllByRole("group").find((g) => g.getAttribute("label") === group)!).getAllByRole("option").map((o) => (o as HTMLOptionElement).value);
+    expect(optionsOf("Sem serifa")).toEqual(["helvetica", "montserrat", "poppins"]);
+    expect(optionsOf("Manuscrita")).toEqual(["greatvibes", "pinyon", "alexbrush", "dancing", "parisienne"]);
+    expect(optionsOf("Destaque")).toEqual(["cinzeldecorative", "oswald", "bebas"]);
+    // trocar para uma fonte nova aplica e respeita o que ela tem (Dancing: negrito sim, itálico não)
+    fireEvent.change(fonte, { target: { value: "dancing" } });
+    expect(screen.getByRole("button", { name: "Negrito" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Itálico" })).toBeDisabled();
+    fireEvent.change(fonte, { target: { value: "bebas" } });
+    expect(screen.getByRole("button", { name: "Negrito" })).toBeDisabled();
+  });
+
   it("setas movem 1% e Shift+seta move 5% (teclado)", async () => {
     await renderEditor();
     const text = el("texto-principal");
@@ -958,17 +1004,21 @@ describe("abas Certificados | Modelos", () => {
     const root = createRootRoute({ component: () => <CertificadosTabs active="modelos" /> });
     const a = createRoute({ getParentRoute: () => root, path: "/certificados", component: () => null });
     const b = createRoute({ getParentRoute: () => root, path: "/certificados/modelos", component: () => null });
+    const c = createRoute({ getParentRoute: () => root, path: "/certificados/preparar", component: () => null });
     const router = createRouter({
-      routeTree: root.addChildren([a, b]),
+      routeTree: root.addChildren([a, b, c]),
       history: createMemoryHistory({ initialEntries: ["/certificados/modelos"] }),
     });
     render(<RouterProvider router={router as never} />);
     const certificados = await screen.findByRole("link", { name: "Certificados" });
     const modelos = screen.getByRole("link", { name: "Modelos" });
+    const preparar = screen.getByRole("link", { name: "Preparar em lote" });
     expect(certificados).toHaveAttribute("href", "/certificados");
     expect(modelos).toHaveAttribute("href", "/certificados/modelos");
+    expect(preparar).toHaveAttribute("href", "/certificados/preparar");
     expect(modelos).toHaveAttribute("aria-current", "page");
     expect(certificados).not.toHaveAttribute("aria-current");
+    expect(preparar).not.toHaveAttribute("aria-current");
   });
 });
 
@@ -1020,6 +1070,33 @@ describe("rotas /certificados/modelos e /certificados/modelos/$id (guarda)", () 
       await router.load();
       expect(router.state.location.pathname).toBe("/alunos");
       expect(toast.error).toHaveBeenCalledWith(ROUTE_FORBIDDEN_MESSAGE);
+    }
+  });
+
+  it("/certificados/preparar abre para quem vê certificados (a página avisa quem não cria); MONITOR vai à tela inicial", async () => {
+    for (const role of ["MESTRE", "PROFESSOR", "INSTRUTOR"] as const) {
+      login(role);
+      const router = makeRouter("/certificados/preparar");
+      await router.load();
+      expect(router.state.location.pathname).toBe("/certificados/preparar");
+    }
+    expect(toast.error).not.toHaveBeenCalled();
+    login("MONITOR");
+    const monitor = makeRouter("/certificados/preparar");
+    await monitor.load();
+    expect(monitor.state.location.pathname).toBe("/alunos");
+    expect(toast.error).toHaveBeenCalledWith(ROUTE_FORBIDDEN_MESSAGE);
+  });
+
+  it("/certificados aceita ?eventId= (link do resultado da preparação) e ignora valor inválido", async () => {
+    login("MESTRE");
+    const ok = makeRouter("/certificados?eventId=7");
+    await ok.load();
+    expect(ok.state.matches.at(-1)!.search).toEqual({ eventId: 7 });
+    for (const bad of ["abc", "-3", "0", "1.5"]) {
+      const router = makeRouter(`/certificados?eventId=${bad}`);
+      await router.load();
+      expect((router.state.matches.at(-1)!.search as { eventId?: unknown }).eventId).toBeUndefined();
     }
   });
 

@@ -167,7 +167,14 @@ describe("certificados: Baixar PDF", () => {
   };
   const base = () => ({ "GET /certificates": () => json(200, [cert], { "X-Total-Count": "1" }) });
 
-  beforeEach(() => loginAs("MESTRE")); // token "tok"
+  const originalWidth = window.innerWidth;
+  beforeEach(() => {
+    loginAs("MESTRE"); // token "tok"
+    window.innerWidth = 1280; // a tabela só aparece a partir de 1100 px (abaixo, cartões)
+  });
+  afterEach(() => {
+    window.innerWidth = originalWidth;
+  });
 
   it("faz GET autenticado como blob e dispara o download certificado-<codigo>.pdf", async () => {
     const calls = mockApi({

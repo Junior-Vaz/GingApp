@@ -45,6 +45,11 @@ export default defineConfig({
       workbox: {
         // Só shell e assets estáticos entram no precache.
         globPatterns: ["**/*.{js,css,html,png,jpg,svg,woff2,woff}"],
+        // Fontes EXTRAS do editor de certificados (12 famílias, ~1,6 MiB): só o editor usa e carrega sob demanda; ficam
+        // fora do precache para não pesar na instalação do app (offline o editor cai na fonte padrão do navegador).
+        globIgnores: [
+          "**/{cormorant-garamond,eb-garamond,libre-baskerville,merriweather,cinzel-decorative,pinyon-script,alex-brush,dancing-script,parisienne,poppins,oswald,bebas-neue}-*.{woff,woff2}",
+        ],
         // Navegações caem no shell (SPA); a API (/api/) fica de fora.
         navigateFallback: "/index.html",
         navigateFallbackDenylist: [/^\/api\//],

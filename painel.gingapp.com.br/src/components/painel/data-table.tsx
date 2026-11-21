@@ -90,6 +90,11 @@ interface DataTableProps<T> {
    * estados de carregando/erro/vazio são os mesmos nos dois modos. `active` liga a visão de cards.
    */
   cards?: { active: boolean; render: (row: T) => ReactNode } | undefined;
+  /**
+   * Largura (px) abaixo da qual a tabela vira cartões e os filtros recolhem atrás do botão "Filtros". Padrão: 768 (celular).
+   * Suba (ex.: 1100) para tabelas largas que não cabem ao lado do menu lateral.
+   */
+  cardsBelow?: number | undefined;
 }
 
 /**
@@ -136,12 +141,13 @@ export function DataTable<T>({
   server,
   rowClassName,
   cards,
+  cardsBelow,
 }: DataTableProps<T>) {
   const [localQuery, setLocalQuery] = useState("");
   const [sort, setSort] = useState<{ id: string; dir: "asc" | "desc" } | null>(null);
   const [localPage, setLocalPage] = useState(0);
   // Celular: a tabela vira CARDS empilhados e os filtros (toolbar) ficam recolhidos atrás do botão "Filtros".
-  const isMobile = useIsMobile();
+  const isMobile = useIsMobile(cardsBelow);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   // Modo servidor: o texto digitado é local; só o valor com debounce sobe para o servidor.

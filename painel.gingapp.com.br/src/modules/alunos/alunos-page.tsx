@@ -42,6 +42,7 @@ import { PromoverDialog, type PromoteTarget } from "@/modules/professores/promov
 import { useGroupRoles } from "@/modules/professores/roles-api";
 import { ImportarAlunosDialog } from "./importar-alunos-dialog";
 import { NativeSelect } from "./native-select";
+import { NomeFields } from "./nome-fields";
 import { NovoAlunoSheet, type CreateMode, type CreatedCredentials, type NovoAlunoHandle } from "./novo-aluno-sheet";
 import { ResponsaveisDialog } from "./responsaveis-dialog";
 import { useStudentsView, type StudentsView } from "./students-view";
@@ -503,6 +504,7 @@ export function AlunosPage() {
                 </FormItem>
               )}
             />
+            <NomeFields control={form.control} />
             <ImageUploadField<StudentFormValues>
               name="photo"
               label="Foto do aluno"

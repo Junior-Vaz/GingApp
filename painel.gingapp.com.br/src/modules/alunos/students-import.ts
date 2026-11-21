@@ -9,6 +9,9 @@ export interface ImportRow {
   /** Número da linha no arquivo (cabeçalho = 1). */
   line: number;
   name?: string;
+  /** Apelido (≤ 40) e nome completo (≤ 120) do aluno; usados nos certificados. */
+  nickname?: string;
+  fullName?: string;
   birthDate?: string;
   email?: string;
   phone?: string;
@@ -25,6 +28,8 @@ export interface ImportRow {
 /** Colunas do modelo (mesmas da exportação de alunos: o arquivo exportado pode ser reimportado). */
 export const TEMPLATE_HEADERS = [
   "Nome",
+  "Apelido",
+  "Nome completo",
   "Data de nascimento",
   "E-mail",
   "Telefone",
@@ -47,8 +52,9 @@ const normalizeHeader = (text: string): string =>
 /** Cabeçalhos aceitos (sem acento/caixa/pontuação) -> campo da linha. */
 const HEADER_FIELD: Record<string, keyof Omit<ImportRow, "line">> = {
   nome: "name",
-  "nome completo": "name",
   aluno: "name",
+  apelido: "nickname",
+  "nome completo": "fullName",
   "data de nascimento": "birthDate",
   "data nascimento": "birthDate",
   nascimento: "birthDate",
@@ -75,8 +81,8 @@ const HEADER_FIELD: Record<string, keyof Omit<ImportRow, "line">> = {
 /** Modelo para download: cabeçalho + duas linhas de exemplo (a unidade deve existir no grupo, ou ficar vazia). */
 export function buildTemplateCsv(): string {
   return buildCsv(TEMPLATE_HEADERS, [
-    ["Maria da Silva", "15/03/2012", "maria@exemplo.com", "(11) 91234-5678", "", "", "Ativo", "01/02/2024", "", ""],
-    ["João Pereira", "22/08/1990", "", "(21) 99876-5432", "", "", "Ativo", "", "", ""],
+    ["Maria da Silva", "Mari", "Maria da Silva Santos", "15/03/2012", "maria@exemplo.com", "(11) 91234-5678", "", "", "Ativo", "01/02/2024", "", ""],
+    ["João Pereira", "", "", "22/08/1990", "", "(21) 99876-5432", "", "", "Ativo", "", "", ""],
   ]);
 }
 
@@ -96,7 +102,9 @@ export function parseStudentsCsv(text: string): ParsedImport {
     return { rows: [], ignoredColumns: [], error: "O arquivo não tem linhas de alunos (só o cabeçalho ou está vazio)." };
   }
   const fields = header.map((h) => HEADER_FIELD[normalizeHeader(h)]);
-  if (!fields.includes("name")) {
+  // Arquivo antigo só com "Nome completo" (sem "Nome"/"Aluno"): essa coluna continua valendo como o nome.
+  const nameFromFullName = !fields.includes("name") && fields.includes("fullName");
+  if (!fields.includes("name") && !nameFromFullName) {
     return { rows: [], ignoredColumns: [], error: 'Não encontrei a coluna "Nome" no cabeçalho. Use o modelo do botão acima.' };
   }
   const ignoredColumns = header.filter((_, i) => !fields[i] && header[i]!.trim() !== "");
@@ -106,6 +114,7 @@ export function parseStudentsCsv(text: string): ParsedImport {
       const value = (record[i] ?? "").trim();
       if (field && value !== "") row[field] = value;
     });
+    if (nameFromFullName && row.fullName) row.name = row.fullName;
     return row;
   });
   if (rows.length > IMPORT_MAX_ROWS) {

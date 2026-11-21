@@ -22,6 +22,10 @@ export interface Student {
   /** Login do aluno (User), quando já tem acesso ao aplicativo. */
   userId?: number | null;
   name: string;
+  /** Apelido do aluno neste grupo (≤ 40); entra nas variáveis `{apelido}` do certificado. */
+  nickname?: string | null | undefined;
+  /** Nome completo (≤ 120), para o certificado (`{nomeCompleto}`); sem ele o certificado usa o nome. */
+  fullName?: string | null | undefined;
   birthDate: string | null;
   document: string | null;
   phone: string | null;
@@ -54,6 +58,9 @@ export interface Student {
  */
 export interface StudentInput {
   name: string;
+  /** Apelido (≤ 40) e nome completo (≤ 120): vazio vai como `null` no PATCH (limpa) e é omitido no POST. */
+  nickname?: string | null | undefined;
+  fullName?: string | null | undefined;
   unitId?: number | null | undefined;
   birthDate?: string | null | undefined;
   document?: string | null | undefined;
@@ -113,6 +120,9 @@ export function makeStudentSchema(originalDocument?: string | null) {
   return z
   .object({
     name: z.string().trim().min(2, "Informe o nome do aluno (mínimo 2 letras)."),
+    /** Opcionais: aparecem nos certificados ({apelido} e {nomeCompleto}). */
+    nickname: z.string().trim().max(NICKNAME_MAX, `O apelido pode ter no máximo ${NICKNAME_MAX} caracteres.`).optional(),
+    fullName: z.string().trim().max(FULL_NAME_MAX, `O nome completo pode ter no máximo ${FULL_NAME_MAX} caracteres.`).optional(),
     unitId: z.string(),
     birthDate: z.string(),
     document: z.string(),
@@ -156,6 +166,9 @@ export function makeStudentSchema(originalDocument?: string | null) {
   });
 }
 
+export const NICKNAME_MAX = 40;
+export const FULL_NAME_MAX = 120;
+
 export const CPF_INVALID_MESSAGE = "CPF inválido. Confira os números.";
 
 /** Schema estrito (cadastro): CPF preenchido sempre validado. A edição usa `makeStudentSchema(documentoAtual)`. */
@@ -164,6 +177,8 @@ export type StudentFormValues = z.infer<typeof studentSchema>;
 
 export const emptyStudentForm: StudentFormValues = {
   name: "",
+  nickname: "",
+  fullName: "",
   unitId: "",
   birthDate: "",
   document: "",
@@ -180,6 +195,8 @@ export const emptyStudentForm: StudentFormValues = {
 export function studentToForm(student: Student): StudentFormValues {
   return {
     name: student.name,
+    nickname: student.nickname ?? "",
+    fullName: student.fullName ?? "",
     unitId: student.unitId ? String(student.unitId) : "",
     birthDate: student.birthDate ? student.birthDate.slice(0, 10) : "",
     // O servidor devolve o CPF MASCARADO (***.***.***-25): o formulário de edição começa SEMPRE vazio neste campo e só
@@ -196,6 +213,8 @@ export function studentToForm(student: Student): StudentFormValues {
 export function studentToPayload(values: StudentFormValues): StudentInput {
   return {
     name: values.name.trim(),
+    nickname: (values.nickname ?? "").trim() || undefined,
+    fullName: (values.fullName ?? "").trim() || undefined,
     unitId: values.unitId ? Number(values.unitId) : undefined,
     birthDate: values.birthDate || undefined,
     document: values.document.trim() || undefined,
@@ -243,6 +262,9 @@ export function studentToUpdatePayload(values: StudentFormValues, originalDocume
   const documentChanged = typedDocument !== "" && !isDocumentUnchanged(values.document, originalDocument);
   return {
     name: values.name.trim(),
+    // Só vão quando o formulário os traz: quem não tem os campos não pode apagar apelido/nome completo sem querer.
+    ...(values.nickname !== undefined ? { nickname: values.nickname.trim() || null } : {}),
+    ...(values.fullName !== undefined ? { fullName: values.fullName.trim() || null } : {}),
     unitId: values.unitId ? Number(values.unitId) : null,
     birthDate: values.birthDate || null,
     ...(documentChanged ? { document: typedDocument } : {}),

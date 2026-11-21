@@ -139,14 +139,19 @@ export const api = {
   get: <T>(path: string, options?: RequestOptions) =>
     request<T>(path, { method: "GET" }, options),
   /** GET autenticado de um arquivo binário (ex.: PDF). Erros seguem o mesmo contrato de `ApiError`. */
-  getBlob: async (path: string, options: RequestOptions = {}): Promise<Blob> => {
+  getBlob: async (path: string, options: RequestOptions = {}): Promise<Blob> => (await api.getBlobResponse(path, options)).blob,
+  /**
+   * Como `getBlob`, mas devolve também os cabeçalhos da resposta (ex.: `X-Certificates-Included` do ZIP).
+   * Entre origens, o navegador só entrega ao JS os cabeçalhos listados em `Access-Control-Expose-Headers`.
+   */
+  getBlobResponse: async (path: string, options: RequestOptions = {}): Promise<{ blob: Blob; headers: Headers }> => {
     const token = getToken();
     const response = await fetch(`${API_URL}${path}`, {
       method: "GET",
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     if (!response.ok) await throwApiError(response, path, token, options);
-    return response.blob();
+    return { blob: await response.blob(), headers: response.headers };
   },
   /** POST com corpo JSON cuja resposta é um arquivo binário (ex.: pré-visualização em PDF). Erros seguem o contrato de `ApiError`. */
   postBlob: async (path: string, body?: unknown, options: RequestOptions = {}): Promise<Blob> => {

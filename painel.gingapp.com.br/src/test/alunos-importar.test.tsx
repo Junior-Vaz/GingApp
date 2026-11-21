@@ -64,16 +64,35 @@ describe("CSV: leitura e escrita", () => {
 
   it("parseStudentsCsv reconhece colunas do modelo (sem acento/caixa), numera as linhas e avisa colunas desconhecidas", () => {
     const parsed = parseStudentsCsv(
-      "﻿NOME;Data de Nascimento;E-mail;Celular;Situação;Apelido\r\nAna Souza;05/03/2010;ana@x.com;(11) 91234-5678;Ativo;Aninha\r\n;;;;;\r\nBeto;;;;;\r\n",
+      "﻿NOME;Data de Nascimento;E-mail;Celular;Situação;Apelido;Nome completo;Cor favorita\r\nAna Souza;05/03/2010;ana@x.com;(11) 91234-5678;Ativo;Aninha;Ana Maria de Souza;azul\r\n;;;;;;;\r\nBeto;;;;;;;\r\n",
     );
     expect(parsed.error).toBeNull();
     expect(parsed.rows).toEqual([
-      { line: 2, name: "Ana Souza", birthDate: "05/03/2010", email: "ana@x.com", phone: "(11) 91234-5678", status: "Ativo" },
+      {
+        line: 2,
+        name: "Ana Souza",
+        birthDate: "05/03/2010",
+        email: "ana@x.com",
+        phone: "(11) 91234-5678",
+        status: "Ativo",
+        nickname: "Aninha",
+        fullName: "Ana Maria de Souza",
+      },
       { line: 3, name: "Beto" },
     ]);
-    expect(parsed.ignoredColumns).toEqual(["Apelido"]);
-    // o modelo para download se lê de volta
-    expect(parseStudentsCsv(buildTemplateCsv()).rows).toHaveLength(2);
+    // "Apelido" e "Nome completo" deixaram de cair em colunas ignoradas (contrato de preparação §9).
+    expect(parsed.ignoredColumns).toEqual(["Cor favorita"]);
+    // o modelo para download se lê de volta, já com as duas colunas novas
+    const template = parseStudentsCsv(buildTemplateCsv());
+    expect(template.rows).toHaveLength(2);
+    expect(template.ignoredColumns).toEqual([]);
+    expect(template.rows[0]).toMatchObject({ nickname: "Mari", fullName: "Maria da Silva Santos" });
+  });
+
+  it("arquivo antigo só com 'Nome completo' (sem 'Nome') segue valendo: a coluna vira o nome e o nome completo", () => {
+    const parsed = parseStudentsCsv("Nome completo;E-mail\nAna Maria de Souza;ana@x.com\n");
+    expect(parsed.error).toBeNull();
+    expect(parsed.rows).toEqual([{ line: 2, name: "Ana Maria de Souza", fullName: "Ana Maria de Souza", email: "ana@x.com" }]);
   });
 
   it("recusa arquivo sem coluna Nome, só com cabeçalho ou com mais de 500 linhas", () => {

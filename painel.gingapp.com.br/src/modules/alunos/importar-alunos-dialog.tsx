@@ -151,7 +151,7 @@ export function ImportarAlunosDialog({ open, onOpenChange }: { open: boolean; on
               <FileDown /> Baixar modelo CSV
             </Button>
             <span className="text-xs text-muted-foreground">
-              Colunas: Nome (obrigatório), Data de nascimento, E-mail, Telefone, CPF, Unidade, Situação, Data de ingresso, CPF do responsável, Código GingApp.
+              Colunas: Nome (obrigatório), Apelido, Nome completo, Data de nascimento, E-mail, Telefone, CPF, Unidade, Situação, Data de ingresso, CPF do responsável, Código GingApp.
             </span>
           </div>
           <div className="space-y-1.5">

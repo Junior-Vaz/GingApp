@@ -42,6 +42,7 @@ import { Route as AppTransferenciasRouteImport } from './routes/_app.transferenc
 import { Route as AppTurmasRouteImport } from './routes/_app.turmas'
 import { Route as AppUnidadesRouteImport } from './routes/_app.unidades'
 import { Route as AppCertificadosModelosRouteImport } from './routes/_app.certificados_.modelos'
+import { Route as AppCertificadosPrepararRouteImport } from './routes/_app.certificados_.preparar'
 import { Route as AppFormulariosFormIdRouteImport } from './routes/_app.formularios_.$formId'
 import { Route as AppTurmasClassIdRouteImport } from './routes/_app.turmas_.$classId'
 import { Route as ComecarAcompanharTokenRouteImport } from './routes/comecar_.acompanhar.$token'
@@ -214,6 +215,11 @@ const AppCertificadosModelosRoute = AppCertificadosModelosRouteImport.update({
   path: '/certificados/modelos',
   getParentRoute: () => AppRoute,
 } as any)
+const AppCertificadosPrepararRoute = AppCertificadosPrepararRouteImport.update({
+  id: '/certificados_/preparar',
+  path: '/certificados/preparar',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppFormulariosFormIdRoute = AppFormulariosFormIdRouteImport.update({
   id: '/formularios_/$formId',
   path: '/formularios/$formId',
@@ -284,6 +290,7 @@ export interface FileRoutesByFullPath {
   '/turmas': typeof AppTurmasRoute
   '/unidades': typeof AppUnidadesRoute
   '/certificados/modelos': typeof AppCertificadosModelosRoute
+  '/certificados/preparar': typeof AppCertificadosPrepararRoute
   '/formularios/$formId': typeof AppFormulariosFormIdRoute
   '/turmas/$classId': typeof AppTurmasClassIdRoute
   '/comecar/acompanhar/$token': typeof ComecarAcompanharTokenRoute
@@ -325,6 +332,7 @@ export interface FileRoutesByTo {
   '/turmas': typeof AppTurmasRoute
   '/unidades': typeof AppUnidadesRoute
   '/certificados/modelos': typeof AppCertificadosModelosRoute
+  '/certificados/preparar': typeof AppCertificadosPrepararRoute
   '/formularios/$formId': typeof AppFormulariosFormIdRoute
   '/turmas/$classId': typeof AppTurmasClassIdRoute
   '/comecar/acompanhar/$token': typeof ComecarAcompanharTokenRoute
@@ -368,6 +376,7 @@ export interface FileRoutesById {
   '/_app/turmas': typeof AppTurmasRoute
   '/_app/unidades': typeof AppUnidadesRoute
   '/_app/certificados_/modelos': typeof AppCertificadosModelosRoute
+  '/_app/certificados_/preparar': typeof AppCertificadosPrepararRoute
   '/_app/formularios_/$formId': typeof AppFormulariosFormIdRoute
   '/_app/turmas_/$classId': typeof AppTurmasClassIdRoute
   '/comecar_/acompanhar/$token': typeof ComecarAcompanharTokenRoute
@@ -411,6 +420,7 @@ export interface FileRouteTypes {
     | '/turmas'
     | '/unidades'
     | '/certificados/modelos'
+    | '/certificados/preparar'
     | '/formularios/$formId'
     | '/turmas/$classId'
     | '/comecar/acompanhar/$token'
@@ -452,6 +462,7 @@ export interface FileRouteTypes {
     | '/turmas'
     | '/unidades'
     | '/certificados/modelos'
+    | '/certificados/preparar'
     | '/formularios/$formId'
     | '/turmas/$classId'
     | '/comecar/acompanhar/$token'
@@ -494,6 +505,7 @@ export interface FileRouteTypes {
     | '/_app/turmas'
     | '/_app/unidades'
     | '/_app/certificados_/modelos'
+    | '/_app/certificados_/preparar'
     | '/_app/formularios_/$formId'
     | '/_app/turmas_/$classId'
     | '/comecar_/acompanhar/$token'
@@ -749,6 +761,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCertificadosModelosRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/certificados_/preparar': {
+      id: '/_app/certificados_/preparar'
+      path: '/certificados/preparar'
+      fullPath: '/certificados/preparar'
+      preLoaderRoute: typeof AppCertificadosPrepararRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/formularios_/$formId': {
       id: '/_app/formularios_/$formId'
       path: '/formularios/$formId'
@@ -827,6 +846,7 @@ interface AppRouteChildren {
   AppTurmasRoute: typeof AppTurmasRoute
   AppUnidadesRoute: typeof AppUnidadesRoute
   AppCertificadosModelosRoute: typeof AppCertificadosModelosRoute
+  AppCertificadosPrepararRoute: typeof AppCertificadosPrepararRoute
   AppFormulariosFormIdRoute: typeof AppFormulariosFormIdRoute
   AppTurmasClassIdRoute: typeof AppTurmasClassIdRoute
   AppCertificadosModelosIdRoute: typeof AppCertificadosModelosIdRoute
@@ -860,6 +880,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppTurmasRoute: AppTurmasRoute,
   AppUnidadesRoute: AppUnidadesRoute,
   AppCertificadosModelosRoute: AppCertificadosModelosRoute,
+  AppCertificadosPrepararRoute: AppCertificadosPrepararRoute,
   AppFormulariosFormIdRoute: AppFormulariosFormIdRoute,
   AppTurmasClassIdRoute: AppTurmasClassIdRoute,
   AppCertificadosModelosIdRoute: AppCertificadosModelosIdRoute,

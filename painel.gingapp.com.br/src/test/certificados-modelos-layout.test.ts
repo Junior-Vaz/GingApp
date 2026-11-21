@@ -63,10 +63,12 @@ import {
   ELEMENT_ID,
   ELEMENT_TYPE_LABEL,
   FONTS,
+  FONT_GROUPS,
   LIMITS,
   PAGE_PT,
   PURPOSES,
   VARIABLES,
+  VARIABLE_GROUPS,
   type CertificateElement,
   type CertificateLayout,
   type ImageEl,
@@ -82,29 +84,56 @@ const qr = (layout: CertificateLayout) => layout.elements.find((e) => e.type ===
 const messages = (layout: CertificateLayout) => validateLayout(layout).map((i) => i.message);
 
 describe("conformidade com o contrato (constantes)", () => {
-  it("FONTS: chaves e flags bold/italic do §4", () => {
-    expect(FONTS.map((f) => [f.key, f.bold, f.italic])).toEqual([
-      ["helvetica", true, true],
-      ["playfair", true, true],
-      ["cinzel", true, false],
-      ["lora", true, true],
-      ["montserrat", true, true],
-      ["greatvibes", false, false],
+  it("FONTS: as 18 chaves e flags bold/italic (modelos §4 + preparação §3), com o grupo do seletor", () => {
+    expect(FONTS.map((f) => [f.key, f.bold, f.italic, f.group])).toEqual([
+      ["helvetica", true, true, "Sem serifa"],
+      ["playfair", true, true, "Serifa"],
+      ["cinzel", true, false, "Serifa"],
+      ["lora", true, true, "Serifa"],
+      ["montserrat", true, true, "Sem serifa"],
+      ["greatvibes", false, false, "Manuscrita"],
+      ["cormorant", true, true, "Serifa"],
+      ["ebgaramond", true, true, "Serifa"],
+      ["baskerville", true, true, "Serifa"],
+      ["merriweather", true, true, "Serifa"],
+      ["cinzeldecorative", true, false, "Destaque"],
+      ["pinyon", false, false, "Manuscrita"],
+      ["alexbrush", false, false, "Manuscrita"],
+      ["dancing", true, false, "Manuscrita"],
+      ["parisienne", false, false, "Manuscrita"],
+      ["poppins", true, true, "Sem serifa"],
+      ["oswald", true, false, "Destaque"],
+      ["bebas", false, false, "Destaque"],
     ]);
+    expect(new Set(FONTS.map((f) => f.key)).size).toBe(18);
+    // todo grupo do seletor tem fonte, e toda fonte pertence a um grupo conhecido
+    for (const group of FONT_GROUPS) expect(FONTS.some((f) => f.group === group)).toBe(true);
+    for (const f of FONTS) expect(FONT_GROUPS).toContain(f.group);
   });
 
-  it("VARIABLES: as 8 variáveis do §3, na ordem", () => {
+  it("VARIABLES: as 14 variáveis da preparação §2, na ordem, e cada uma num grupo de chips", () => {
     expect(VARIABLES.map((v) => v.token)).toEqual([
       "{aluno}",
+      "{apelido}",
+      "{nomeCompleto}",
       "{grupo}",
       "{titulo}",
       "{graduacao}",
+      "{cordaAtual}",
+      "{proximaCorda}",
+      "{evento}",
+      "{dataEvento}",
       "{data}",
       "{dataExtenso}",
       "{codigo}",
       "{link}",
     ]);
-    for (const v of VARIABLES) expect(v.token).toBe(`{${v.key}}`);
+    for (const v of VARIABLES) {
+      expect(v.token).toBe(`{${v.key}}`);
+      expect(VARIABLE_GROUPS).toContain(v.group);
+    }
+    // os grupos são faixas contíguas (a ordem do contrato não é quebrada pelo agrupamento)
+    expect(VARIABLES.map((v) => v.group).filter((g, i, all) => all.indexOf(g) === i)).toEqual([...VARIABLE_GROUPS]);
   });
 
   it("PURPOSES: usos do §5 com rótulos em português", () => {
@@ -125,16 +154,51 @@ describe("conformidade com o contrato (constantes)", () => {
   const contractPath = resolve(process.cwd(), "..", "docs", "CONTRATO_CERTIFICADOS_MODELOS.md");
   const hasContract = existsSync(contractPath);
 
+  const FONT_ROW = /^\| `([a-z]+)` \|[^|]*\| (sim|não) \| (sim|não) \|/gm;
+
   it.skipIf(!hasContract)("FONTS e VARIABLES batem com as tabelas do docs/CONTRATO_CERTIFICADOS_MODELOS.md", () => {
     const doc = readFileSync(contractPath, "utf8");
     const variables = [...doc.matchAll(/^\| `\{(\w+)\}` \|/gm)].map((m) => m[1]);
     expect(variables).toEqual(VARIABLES.map((v) => v.key));
-    const fonts = [...doc.matchAll(/^\| `(helvetica|playfair|cinzel|lora|montserrat|greatvibes)` \|[^|]*\| (sim|não) \| (sim|não) \|/gm)].map(
-      (m) => [m[1], m[2] === "sim", m[3] === "sim"],
-    );
+    const fonts = [...doc.matchAll(FONT_ROW)].map((m) => [m[1], m[2] === "sim", m[3] === "sim"]);
     expect(fonts).toEqual(FONTS.map((f) => [f.key, f.bold, f.italic]));
     const limits = doc.match(/Máx\. \*\*(\d+)\*\* elementos, máx\. \*\*(\d+)\*\* imagens/);
     expect([Number(limits?.[1]), Number(limits?.[2])]).toEqual([LIMITS.maxElements, LIMITS.maxImages]);
+  });
+
+  // O contrato de preparação traz a lista FINAL (SSOT): variáveis (§2, só as novas na tabela), fontes (§3, com o grupo).
+  const prepPath = resolve(process.cwd(), "..", "docs", "CONTRATO_CERTIFICADOS_PREPARACAO.md");
+
+  it.skipIf(!existsSync(prepPath))("FONTS batem com a tabela do §3 do docs/CONTRATO_CERTIFICADOS_PREPARACAO.md (incluindo o grupo)", () => {
+    const doc = readFileSync(prepPath, "utf8");
+    const rows = [...doc.matchAll(/^\| `([a-z]+)` \|[^|]*\| (sim|não) \| (sim|não) \| ([^|]+) \|$/gm)].map((m) => [
+      m[1],
+      m[2] === "sim",
+      m[3] === "sim",
+      m[4]!.trim(),
+    ]);
+    expect(rows).toEqual(FONTS.map((f) => [f.key, f.bold, f.italic, f.group]));
+  });
+
+  it.skipIf(!existsSync(prepPath))("VARIABLES batem com a lista do §2 do docs/CONTRATO_CERTIFICADOS_PREPARACAO.md", () => {
+    const doc = readFileSync(prepPath, "utf8");
+    // "`aluno`, `apelido`, ..., `link`." — a linha que lista as 14 chaves
+    const listing = doc.match(/^`aluno`, `apelido`[^\n]*(?:\n[^\n|]+)*/m)?.[0] ?? "";
+    const keys = [...listing.matchAll(/`(\w+)`/g)].map((m) => m[1]);
+    expect(keys).toEqual(VARIABLES.map((v) => v.key));
+    // as 7 linhas da tabela (as demais variáveis "iguais ao contrato antigo")
+    const tableKeys = [...doc.matchAll(/^\| `\{(\w+)\}` \|/gm)].map((m) => m[1]);
+    expect(tableKeys).toEqual(["aluno", "apelido", "nomeCompleto", "cordaAtual", "proximaCorda", "evento", "dataEvento"]);
+    for (const key of tableKeys) expect(VARIABLES.map((v) => v.key)).toContain(key);
+  });
+
+  it("os dois contratos concordam entre si (variáveis e fontes iguais)", () => {
+    if (!hasContract || !existsSync(prepPath)) return;
+    const old = readFileSync(contractPath, "utf8");
+    const prep = readFileSync(prepPath, "utf8");
+    const oldFonts = [...old.matchAll(FONT_ROW)].map((m) => m[1]);
+    const prepFonts = [...prep.matchAll(/^\| `([a-z]+)` \|[^|]*\| (?:sim|não) \| (?:sim|não) \| [^|]+ \|$/gm)].map((m) => m[1]);
+    expect(oldFonts).toEqual(prepFonts);
   });
 });
 
@@ -413,6 +477,28 @@ describe("variáveis", () => {
     expect(applyVariables("{titulo} / {graduacao}", data)).toBe("Batizado e troca de corda / Corda Verde");
     expect(data.link).toMatch(/\/verificar\/EXEMPLO-0000$/);
     expect(sampleVariables(null).grupo).toBe("Seu grupo");
+  });
+
+  it("dados de exemplo das variáveis novas (preparação §2) e todas as chaves têm valor", () => {
+    const data = sampleVariables("Grupo Axé", new Date(2026, 2, 12));
+    expect(data).toMatchObject({
+      apelido: "Maria",
+      nomeCompleto: "Maria da Silva Santos",
+      cordaAtual: "Corda Verde",
+      proximaCorda: "Corda Verde e Amarela",
+      evento: "Batizado 2026",
+      dataEvento: "12/03/2026",
+    });
+    for (const v of VARIABLES) expect(data[v.key], v.key).not.toBe("");
+    expect(Object.keys(data).sort()).toEqual(VARIABLES.map((v) => v.key).sort());
+    expect(
+      applyVariables("{apelido} ({nomeCompleto}) vai de {cordaAtual} para {proximaCorda} no {evento} de {dataEvento}", data),
+    ).toBe("Maria (Maria da Silva Santos) vai de Corda Verde para Corda Verde e Amarela no Batizado 2026 de 12/03/2026");
+  });
+
+  it("analyzeVariables aceita as variáveis novas e recusa parecidas", () => {
+    expect(analyzeVariables("{apelido} {nomeCompleto} {cordaAtual} {proximaCorda} {evento} {dataEvento}")).toEqual({ unknown: [], stray: false });
+    expect(analyzeVariables("{nomecompleto} {proximacorda} {Evento}").unknown).toEqual(["{nomecompleto}", "{proximacorda}", "{Evento}"]);
   });
 
   it("analyzeVariables aponta desconhecidas e chaves soltas", () => {

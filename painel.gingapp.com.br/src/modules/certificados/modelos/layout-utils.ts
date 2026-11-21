@@ -745,13 +745,22 @@ export type VariableData = Record<VariableKey, string>;
 
 const VARIABLE_PATTERN = /\{([^{}]*)\}/g;
 
-/** Dados de exemplo (§3): aluno, título, graduação, código e link fixos; grupo real; data = hoje. */
+/**
+ * Dados de exemplo da prévia (contrato de modelos §3 + preparação §2): aluno, apelido, nome completo, título, corda atual,
+ * próxima corda, evento, graduação, código e link fixos; grupo real; data e data do evento = hoje.
+ */
 export function sampleVariables(groupName?: string | null, now: Date = new Date()): VariableData {
   return {
     aluno: "Maria da Silva Santos",
+    apelido: "Maria",
+    nomeCompleto: "Maria da Silva Santos",
     grupo: groupName?.trim() || "Seu grupo",
     titulo: "Batizado e troca de corda",
     graduacao: "Corda Verde",
+    cordaAtual: "Corda Verde",
+    proximaCorda: "Corda Verde e Amarela",
+    evento: "Batizado 2026",
+    dataEvento: fmt(now, "dd/MM/yyyy"),
     data: fmt(now, "dd/MM/yyyy"),
     dataExtenso: fmt(now, "d 'de' MMMM 'de' yyyy"),
     codigo: "EXEMPLO-0000",

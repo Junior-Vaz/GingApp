@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { CertificadosPage } from "@/modules/certificados/certificados-page";
+import { clickMenuAction, expectMenuAction, queryMenuAction } from "./row-menu";
 import { toEditPayload, toIssuePayload, type Certificate } from "@/modules/certificados/certificate-utils";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -91,12 +92,14 @@ describe("certificados utils", () => {
 describe("CertificadosPage", () => {
   beforeEach(() => {
     loginAs("MESTRE"); // a UI esconde ações conforme o papel (useCan); os testes de PROFESSOR trocam o papel
+    window.innerWidth = 1280; // a tabela só aparece a partir de 1100 px (abaixo, cartões)
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.clearAllMocks();
     clearSession();
+    window.innerWidth = 1024;
   });
 
   it("lista no servidor: data sem deslocar o dia, params iniciais sem filtros vazios", async () => {
@@ -191,7 +194,7 @@ describe("CertificadosPage", () => {
     mockApi(base());
     renderPage();
     await inTable.findByText("Ana Souza");
-    fireEvent.click(within(inTable.getByText("Ana Souza").closest("tr")!).getByText("Verificação"));
+    await clickMenuAction("Verificação", inTable.getByText("Ana Souza").closest("tr")!);
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByTestId("cert-code")).toHaveTextContent("cabc123");
     expect(within(dialog).getByTestId("cert-link")).toHaveTextContent(/\/verificar\/cabc123$/);
@@ -260,7 +263,7 @@ describe("CertificadosPage", () => {
     const calls = mockApi({ ...base(), "PATCH /certificates/2": () => json(200, {}) });
     renderPage();
     await inTable.findByText("Bia Lima");
-    fireEvent.click(within(inTable.getByText("Bia Lima").closest("tr")!).getByText("Editar"));
+    fireEvent.click(within(inTable.getByText("Bia Lima").closest("tr")!).getByRole("button", { name: "Editar" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Título"), { target: { value: "Batizado 2025" } });
     fireEvent.click(within(dialog).getByText("Salvar"));
@@ -277,7 +280,7 @@ describe("CertificadosPage", () => {
     const calls = mockApi({ ...base(), "PATCH /certificates/2": () => json(200, {}) });
     renderPage();
     await inTable.findByText("Bia Lima");
-    fireEvent.click(within(inTable.getByText("Bia Lima").closest("tr")!).getByText("Editar"));
+    fireEvent.click(within(inTable.getByText("Bia Lima").closest("tr")!).getByRole("button", { name: "Editar" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Link do arquivo"), { target: { value: "" } });
     fireEvent.click(within(dialog).getByText("Salvar"));
@@ -294,7 +297,7 @@ describe("CertificadosPage", () => {
     });
     renderPage();
     await inTable.findByText("Bia Lima");
-    fireEvent.click(within(inTable.getByText("Bia Lima").closest("tr")!).getByText("Editar"));
+    fireEvent.click(within(inTable.getByText("Bia Lima").closest("tr")!).getByRole("button", { name: "Editar" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByText("Salvar"));
     await waitFor(() => expect(mutations(calls, "PATCH")).toHaveLength(1));
@@ -306,22 +309,22 @@ describe("CertificadosPage", () => {
     mockApi(base());
     const mestre = renderPage();
     await inTable.findByText("Ana Souza");
-    expect(within(screen.getByRole("table")).getAllByText("Apagar").length).toBeGreaterThan(0);
+    await expectMenuAction("Apagar");
     mestre.unmount();
 
     loginAs("PROFESSOR");
     renderPage();
     await inTable.findByText("Ana Souza");
-    expect(screen.queryByText("Apagar")).toBeNull();
-    expect(within(screen.getByRole("table")).getAllByText("Editar").length).toBeGreaterThan(0);
-    expect(within(screen.getByRole("table")).getAllByText("Verificação").length).toBeGreaterThan(0);
+    expect(queryMenuAction("Apagar")).toBeNull();
+    expect(within(screen.getByRole("table")).getAllByRole("button", { name: "Editar" }).length).toBeGreaterThan(0);
+    await expectMenuAction("Verificação");
   });
 
   it("apaga só depois de confirmar", async () => {
     const calls = mockApi({ ...base(), "DELETE /certificates/1": () => json(200, {}) });
     renderPage();
     await inTable.findByText("Ana Souza");
-    fireEvent.click(within(inTable.getByText("Ana Souza").closest("tr")!).getByText("Apagar"));
+    await clickMenuAction("Apagar", inTable.getByText("Ana Souza").closest("tr")!);
     expect(mutations(calls, "DELETE")).toHaveLength(0);
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByText("Apagar"));
     await waitFor(() => expect(mutations(calls, "DELETE")).toHaveLength(1));

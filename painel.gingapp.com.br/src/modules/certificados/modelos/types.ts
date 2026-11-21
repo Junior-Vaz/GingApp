@@ -1,17 +1,44 @@
 /**
  * Modelos de certificado — tipos e constantes.
- * FONTE ÚNICA: docs/CONTRATO_CERTIFICADOS_MODELOS.md (§2 desenho, §3 variáveis, §4 fontes, §5 tipos).
+ * FONTE ÚNICA: docs/CONTRATO_CERTIFICADOS_MODELOS.md (§2 desenho, §3 variáveis, §4 fontes, §5 tipos)
+ * e docs/CONTRATO_CERTIFICADOS_PREPARACAO.md (§2 variáveis finais, §3 fontes finais).
  * O backend usa as MESMAS listas; há teste de conformidade (src/test/certificados-modelos-contrato.test.ts).
  */
 
 // ------------------------------------------------------------------ fontes (§4)
 
-export type FontKey = "helvetica" | "playfair" | "cinzel" | "lora" | "montserrat" | "greatvibes";
+export type FontKey =
+  | "helvetica"
+  | "playfair"
+  | "cinzel"
+  | "lora"
+  | "montserrat"
+  | "greatvibes"
+  | "cormorant"
+  | "ebgaramond"
+  | "baskerville"
+  | "merriweather"
+  | "cinzeldecorative"
+  | "pinyon"
+  | "alexbrush"
+  | "dancing"
+  | "parisienne"
+  | "poppins"
+  | "oswald"
+  | "bebas";
+
+/** Grupos do seletor de fonte (contrato de preparação §3). */
+export type FontGroup = "Sem serifa" | "Serifa" | "Manuscrita" | "Destaque";
+
+/** Ordem dos grupos no seletor. */
+export const FONT_GROUPS: readonly FontGroup[] = ["Sem serifa", "Serifa", "Manuscrita", "Destaque"];
 
 export interface FontDef {
   key: FontKey;
   /** Rótulo na interface. */
   label: string;
+  /** Grupo no seletor agrupado. */
+  group: FontGroup;
   /** Pilha CSS usada na pré-visualização do canvas (as mesmas famílias do PDF). */
   css: string;
   /** A fonte tem versão em negrito? Sem ela, a flag `bold` é ignorada no PDF (e o editor a desabilita). */
@@ -20,12 +47,24 @@ export interface FontDef {
 }
 
 export const FONTS: readonly FontDef[] = [
-  { key: "helvetica", label: "Padrão (Helvetica)", css: 'Helvetica, Arial, "Liberation Sans", sans-serif', bold: true, italic: true },
-  { key: "playfair", label: "Playfair Display", css: '"Playfair Display", Georgia, serif', bold: true, italic: true },
-  { key: "cinzel", label: "Cinzel", css: 'Cinzel, "Trajan Pro", Georgia, serif', bold: true, italic: false },
-  { key: "lora", label: "Lora", css: "Lora, Georgia, serif", bold: true, italic: true },
-  { key: "montserrat", label: "Montserrat", css: "Montserrat, Arial, sans-serif", bold: true, italic: true },
-  { key: "greatvibes", label: "Great Vibes (manuscrita)", css: '"Great Vibes", cursive', bold: false, italic: false },
+  { key: "helvetica", label: "Padrão (Helvetica)", group: "Sem serifa", css: 'Helvetica, Arial, "Liberation Sans", sans-serif', bold: true, italic: true },
+  { key: "playfair", label: "Playfair Display", group: "Serifa", css: '"Playfair Display", Georgia, serif', bold: true, italic: true },
+  { key: "cinzel", label: "Cinzel", group: "Serifa", css: 'Cinzel, "Trajan Pro", Georgia, serif', bold: true, italic: false },
+  { key: "lora", label: "Lora", group: "Serifa", css: "Lora, Georgia, serif", bold: true, italic: true },
+  { key: "montserrat", label: "Montserrat", group: "Sem serifa", css: "Montserrat, Arial, sans-serif", bold: true, italic: true },
+  { key: "greatvibes", label: "Great Vibes (manuscrita)", group: "Manuscrita", css: '"Great Vibes", cursive', bold: false, italic: false },
+  { key: "cormorant", label: "Cormorant Garamond", group: "Serifa", css: '"Cormorant Garamond", Georgia, serif', bold: true, italic: true },
+  { key: "ebgaramond", label: "EB Garamond", group: "Serifa", css: '"EB Garamond", Georgia, serif', bold: true, italic: true },
+  { key: "baskerville", label: "Libre Baskerville", group: "Serifa", css: '"Libre Baskerville", Georgia, serif', bold: true, italic: true },
+  { key: "merriweather", label: "Merriweather", group: "Serifa", css: "Merriweather, Georgia, serif", bold: true, italic: true },
+  { key: "cinzeldecorative", label: "Cinzel Decorative", group: "Destaque", css: '"Cinzel Decorative", Cinzel, Georgia, serif', bold: true, italic: false },
+  { key: "pinyon", label: "Pinyon Script (manuscrita)", group: "Manuscrita", css: '"Pinyon Script", cursive', bold: false, italic: false },
+  { key: "alexbrush", label: "Alex Brush (manuscrita)", group: "Manuscrita", css: '"Alex Brush", cursive', bold: false, italic: false },
+  { key: "dancing", label: "Dancing Script (manuscrita)", group: "Manuscrita", css: '"Dancing Script", cursive', bold: true, italic: false },
+  { key: "parisienne", label: "Parisienne (manuscrita)", group: "Manuscrita", css: "Parisienne, cursive", bold: false, italic: false },
+  { key: "poppins", label: "Poppins", group: "Sem serifa", css: "Poppins, Arial, sans-serif", bold: true, italic: true },
+  { key: "oswald", label: "Oswald", group: "Destaque", css: "Oswald, Impact, Arial, sans-serif", bold: true, italic: false },
+  { key: "bebas", label: "Bebas Neue", group: "Destaque", css: '"Bebas Neue", Impact, Arial, sans-serif', bold: false, italic: false },
 ];
 
 export const FONT_KEYS: readonly FontKey[] = FONTS.map((f) => f.key);
@@ -38,30 +77,49 @@ export function fontDef(key: string): FontDef {
 
 export type VariableKey =
   | "aluno"
+  | "apelido"
+  | "nomeCompleto"
   | "grupo"
   | "titulo"
   | "graduacao"
+  | "cordaAtual"
+  | "proximaCorda"
+  | "evento"
+  | "dataEvento"
   | "data"
   | "dataExtenso"
   | "codigo"
   | "link";
+
+/** Grupos dos chips de variável no editor (só apresentação; a ordem de VARIABLES é a do contrato). */
+export type VariableGroup = "Aluno" | "Certificado" | "Graduação" | "Evento" | "Data e verificação";
+
+export const VARIABLE_GROUPS: readonly VariableGroup[] = ["Aluno", "Certificado", "Graduação", "Evento", "Data e verificação"];
 
 export interface VariableDef {
   key: VariableKey;
   /** Como aparece no texto: `{aluno}`. */
   token: string;
   label: string;
+  group: VariableGroup;
 }
 
+/** Lista final do contrato de preparação §2 (SSOT; o backend usa a mesma, na mesma ordem). */
 export const VARIABLES: readonly VariableDef[] = [
-  { key: "aluno", token: "{aluno}", label: "Nome do aluno" },
-  { key: "grupo", token: "{grupo}", label: "Nome do grupo" },
-  { key: "titulo", token: "{titulo}", label: "Título do certificado" },
-  { key: "graduacao", token: "{graduacao}", label: "Graduação (nível vinculado)" },
-  { key: "data", token: "{data}", label: "Data de emissão (dd/mm/aaaa)" },
-  { key: "dataExtenso", token: "{dataExtenso}", label: "Data por extenso" },
-  { key: "codigo", token: "{codigo}", label: "Código de verificação" },
-  { key: "link", token: "{link}", label: "Link de verificação" },
+  { key: "aluno", token: "{aluno}", label: "Nome do aluno", group: "Aluno" },
+  { key: "apelido", token: "{apelido}", label: "Apelido do aluno", group: "Aluno" },
+  { key: "nomeCompleto", token: "{nomeCompleto}", label: "Nome completo do aluno", group: "Aluno" },
+  { key: "grupo", token: "{grupo}", label: "Nome do grupo", group: "Certificado" },
+  { key: "titulo", token: "{titulo}", label: "Título do certificado", group: "Certificado" },
+  { key: "graduacao", token: "{graduacao}", label: "Graduação (nível vinculado)", group: "Graduação" },
+  { key: "cordaAtual", token: "{cordaAtual}", label: "Corda atual do aluno", group: "Graduação" },
+  { key: "proximaCorda", token: "{proximaCorda}", label: "Corda que o aluno vai receber", group: "Graduação" },
+  { key: "evento", token: "{evento}", label: "Título do evento", group: "Evento" },
+  { key: "dataEvento", token: "{dataEvento}", label: "Data do evento (dd/mm/aaaa)", group: "Evento" },
+  { key: "data", token: "{data}", label: "Data de emissão (dd/mm/aaaa)", group: "Data e verificação" },
+  { key: "dataExtenso", token: "{dataExtenso}", label: "Data por extenso", group: "Data e verificação" },
+  { key: "codigo", token: "{codigo}", label: "Código de verificação", group: "Data e verificação" },
+  { key: "link", token: "{link}", label: "Link de verificação", group: "Data e verificação" },
 ];
 
 export const VARIABLE_KEYS: readonly string[] = VARIABLES.map((v) => v.key);

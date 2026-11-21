@@ -8,6 +8,7 @@ import { UnitPicker } from "@/components/painel/unit-picker";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { NomeFields } from "./nome-fields";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -57,7 +58,7 @@ interface NovoAlunoSheetProps {
 }
 
 /** Campos do bloco "Mais dados": erro em algum deles abre o bloco sozinho. */
-const MORE_FIELDS = ["unitId", "document", "guardianDocument", "gingappCode", "photo", "monthlyFee", "dueDay"] as const;
+const MORE_FIELDS = ["nickname", "fullName", "unitId", "document", "guardianDocument", "gingappCode", "photo", "monthlyFee", "dueDay"] as const;
 
 /**
  * "Novo aluno" enxuto: nome, WhatsApp/telefone, e-mail, nascimento, turma(s) e o interruptor "Criar acesso ao app
@@ -197,7 +198,7 @@ export function NovoAlunoSheet({
                       <FormControl>
                         <Input
                           autoComplete="off"
-                          placeholder="Nome completo"
+                          placeholder="Nome do aluno"
                           {...field}
                           ref={(element) => {
                             field.ref(element);
@@ -313,6 +314,7 @@ export function NovoAlunoSheet({
                     </Button>
                   </CollapsibleTrigger>
                   <CollapsibleContent className="grid gap-4">
+                    <NomeFields control={form.control} />
                     <FormField
                       control={form.control}
                       name="unitId"

@@ -152,6 +152,9 @@ export function FichaAlunoDialog({ student, onClose }: { student: Student | null
   const studentId = student?.id;
   // Ocorrências e equivalência de cordas são do Mestre (o backend responde 403 aos demais papéis).
   const isMestre = useSessionUser()?.role === "MESTRE";
+  // Apelido e nome completo do aluno NESTE grupo (cadastro do aluno); o apelido da ficha única vale se o grupo não definiu.
+  const nickname = student?.nickname?.trim() || data?.person.nickname || null;
+  const fullName = student?.fullName?.trim() && student.fullName.trim() !== data?.person.name ? student.fullName.trim() : null;
 
   return (
     <Dialog open={student !== null} onOpenChange={(o) => !o && onClose()}>
@@ -175,10 +178,14 @@ export function FichaAlunoDialog({ student, onClose }: { student: Student | null
               <div className="min-w-0 flex-1">
                 <p className="font-semibold leading-tight">
                   {data.person.name}
-                  {data.person.nickname && (
-                    <span className="ml-1.5 font-normal text-muted-foreground">({data.person.nickname})</span>
-                  )}
+                  {nickname && <span className="ml-1.5 font-normal text-muted-foreground">({nickname})</span>}
                 </p>
+                {fullName && (
+                  <p className="text-sm" data-testid="ficha-fullname">
+                    <span className="text-muted-foreground">Nome completo: </span>
+                    {fullName}
+                  </p>
+                )}
                 <p className="text-sm text-muted-foreground">
                   {data.person.birthDate ? `Nascimento: ${date(data.person.birthDate)}` : "Nascimento não informado"}
                 </p>
