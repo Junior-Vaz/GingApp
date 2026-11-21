@@ -177,7 +177,8 @@ export class PersonFichaService {
       }),
       this.prisma.attendance.groupBy({ by: ['studentId', 'present'], where: { studentId: { in: ids } }, _count: { _all: true } }),
       this.prisma.certificate.findMany({
-        where: { studentId: { in: ids } },
+        // Rascunho nunca entra na ficha compartilhada (contrato de preparacao, secao 4).
+        where: { studentId: { in: ids }, status: 'RELEASED' },
         select: { id: true, studentId: true, title: true, issuedAt: true, verificationCode: true },
         orderBy: { id: 'asc' },
       }),
@@ -271,7 +272,7 @@ export class PersonFichaService {
         select: { studentId: true, present: true, lesson: { select: { class: { select: { id: true, name: true } } } } },
       }),
       this.prisma.certificate.findMany({
-        where: { studentId: { in: ids } },
+        where: { studentId: { in: ids }, status: 'RELEASED' },
         select: { id: true, studentId: true, title: true, issuedAt: true },
         orderBy: { id: 'asc' },
       }),

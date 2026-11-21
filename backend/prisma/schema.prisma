@@ -613,6 +613,9 @@ model Student {
   /// NULLs repetidos sao permitidos (aluno sem login).
   userId         Int?
   name           String
+  /// Apelido e nome completo POR GRUPO (editaveis pela equipe; variaveis {apelido}/{nomeCompleto} dos certificados). LGPD: zerados na anonimizacao.
+  nickname       String?
+  fullName       String?
   birthDate      DateTime?
   document       String?
   phone          String?
@@ -1212,6 +1215,8 @@ model GraduationLevel {
   studentGraduations StudentGraduation[]
   equivalencesFrom   LevelEquivalence[]  @relation("EquivalenceFrom")
   equivalencesTo     LevelEquivalence[]  @relation("EquivalenceTo")
+  certificatesFrom   Certificate[]       @relation("CertificateFromLevel")
+  certificatesTo     Certificate[]       @relation("CertificateToLevel")
 
   @@unique([graduationSystemId, order])
   @@index([organizationId])
@@ -1426,6 +1431,7 @@ model Event {
   state             State?             @relation(fields: [stateId], references: [id])
   city              City?              @relation(fields: [cityId], references: [id])
   participants      EventParticipant[]
+  certificates      Certificate[]
   registrationForms RegistrationForm[]
   /// Chaveamento ao vivo (so eventos do tipo CAMPEONATO): no maximo um torneio por evento.
   tournament        Tournament?
@@ -2294,15 +2300,45 @@ model Certificate {
   /// COPIA do desenho (CertificateLayout) no momento da emissao, com o logo do grupo ja resolvido. Editar/excluir o
   /// modelo NAO muda o certificado emitido. null = certificado antigo (renderiza o classico embutido).
   layoutSnapshot      Json?
+  /// Preparacao em lote (docs/CONTRATO_CERTIFICADOS_PREPARACAO.md): DRAFT = rascunho (so a equipe ve); RELEASED = liberado ao aluno/ranking/publico.
+  /// Linhas anteriores a feature = RELEASED (releasedAt = COALESCE(issuedAt, createdAt)).
+  status              CertificateStatus @default(RELEASED)
+  releasedAt          DateTime?
+  /// Evento de origem (batizado); SetNull se o evento for excluido.
+  eventId             Int?
+  /// Corda atual e corda que vai receber, CONGELADAS na criacao (variaveis {cordaAtual}/{proximaCorda}).
+  fromLevelId         Int?
+  toLevelId           Int?
+  /// Arquivo ASSINADO (PDF/imagem) no armazenamento PRIVADO (chave `org-<n>/<uuid>.<ext>`); nunca servido por /api/uploads.
+  signedStorageKey    String?   @unique
+  signedMime          String?
+  signedBytes         Int?
+  signedSha256        String?
+  signedAt            DateTime?
+  /// So informativo (sem FK): quem enviou o assinado.
+  signedByUserId      Int?
 
   organization      Organization         @relation(fields: [organizationId], references: [id])
   student           Student              @relation(fields: [studentId], references: [id])
   studentGraduation StudentGraduation?   @relation(fields: [studentGraduationId], references: [id])
   template          CertificateTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  event             Event?               @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  fromLevel         GraduationLevel?     @relation("CertificateFromLevel", fields: [fromLevelId], references: [id], onDelete: SetNull)
+  toLevel           GraduationLevel?     @relation("CertificateToLevel", fields: [toLevelId], references: [id], onDelete: SetNull)
 
   @@index([organizationId])
   @@index([studentId])
   @@index([templateId])
+  @@index([organizationId, status])
+  @@index([eventId])
+  @@index([fromLevelId])
+  @@index([toLevelId])
+}
+
+/// Situacao do certificado (contrato de preparacao em lote): rascunho invisivel para o aluno x liberado.
+enum CertificateStatus {
+  DRAFT
+  RELEASED
 }
 
 /// Uso do modelo de certificado (contrato secao 5): define o padrao por (grupo, uso).

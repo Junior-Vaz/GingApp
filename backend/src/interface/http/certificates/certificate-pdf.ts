@@ -3,7 +3,7 @@ import { existsSync, promises as fs, readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import PDFDocument from 'pdfkit';
 import * as QRCode from 'qrcode';
-import { formatCivilDateBR } from '../../../shared/dates/format-br';
+import { formatCivilDateBR, formatInstantDateBR } from '../../../shared/dates/format-br';
 import { UPLOAD_FILENAME_REGEX, UPLOAD_URL_PREFIX } from '../../../shared/uploads/image-ref';
 import { detectImageType } from '../../../shared/uploads/image-signature';
 import { resolveUploadsDir } from '../../../shared/uploads/uploads-dir';
@@ -31,6 +31,16 @@ export interface CertificatePdfData {
   title: string;
   /** Nome do nível de graduação vinculado (opcional). */
   graduationName?: string | null;
+  /** Apelido do aluno ({apelido}): Student.nickname, senão Person.nickname. */
+  studentNickname?: string | null;
+  /** Nome completo do aluno ({nomeCompleto}): Student.fullName, senão o nome. */
+  studentFullName?: string | null;
+  /** Corda atual / que vai receber (congeladas na criação) — como a graduação, nunca saem no PDF público. */
+  currentRopeName?: string | null;
+  nextRopeName?: string | null;
+  /** Evento de origem ({evento}/{dataEvento}). */
+  eventTitle?: string | null;
+  eventDate?: Date | null;
   issuedAt: Date;
   verificationCode: string;
   /** URL pública de verificação (APP_URL/verificar/<código>); sem ela o QR leva só o código. */
@@ -52,9 +62,9 @@ const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 // Fontes (contrato secao 4): arquivos OFL em backend/assets/fonts (subset latin do @fontsource, .woff lido pelo fontkit)
 // ---------------------------------------------------------------------------------------------------------------
 
-type Variant = 'regular' | 'bold' | 'italic' | 'boldItalic';
+export type Variant = 'regular' | 'bold' | 'italic' | 'boldItalic';
 
-const FONT_FILES: Record<Exclude<FontKey, 'helvetica'>, Partial<Record<Variant, string>>> = {
+export const FONT_FILES: Record<Exclude<FontKey, 'helvetica'>, Partial<Record<Variant, string>>> = {
   playfair: {
     regular: 'playfair-display-latin-400-normal.woff',
     bold: 'playfair-display-latin-700-normal.woff',
@@ -75,6 +85,43 @@ const FONT_FILES: Record<Exclude<FontKey, 'helvetica'>, Partial<Record<Variant, 
     boldItalic: 'montserrat-latin-700-italic.woff',
   },
   greatvibes: { regular: 'great-vibes-latin-400-normal.woff' },
+  cormorant: {
+    regular: 'cormorant-garamond-latin-400-normal.woff',
+    bold: 'cormorant-garamond-latin-700-normal.woff',
+    italic: 'cormorant-garamond-latin-400-italic.woff',
+    boldItalic: 'cormorant-garamond-latin-700-italic.woff',
+  },
+  ebgaramond: {
+    regular: 'eb-garamond-latin-400-normal.woff',
+    bold: 'eb-garamond-latin-700-normal.woff',
+    italic: 'eb-garamond-latin-400-italic.woff',
+    boldItalic: 'eb-garamond-latin-700-italic.woff',
+  },
+  baskerville: {
+    regular: 'libre-baskerville-latin-400-normal.woff',
+    bold: 'libre-baskerville-latin-700-normal.woff',
+    italic: 'libre-baskerville-latin-400-italic.woff',
+    boldItalic: 'libre-baskerville-latin-700-italic.woff',
+  },
+  merriweather: {
+    regular: 'merriweather-latin-400-normal.woff',
+    bold: 'merriweather-latin-700-normal.woff',
+    italic: 'merriweather-latin-400-italic.woff',
+    boldItalic: 'merriweather-latin-700-italic.woff',
+  },
+  cinzeldecorative: { regular: 'cinzel-decorative-latin-400-normal.woff', bold: 'cinzel-decorative-latin-700-normal.woff' },
+  pinyon: { regular: 'pinyon-script-latin-400-normal.woff' },
+  alexbrush: { regular: 'alex-brush-latin-400-normal.woff' },
+  dancing: { regular: 'dancing-script-latin-400-normal.woff', bold: 'dancing-script-latin-700-normal.woff' },
+  parisienne: { regular: 'parisienne-latin-400-normal.woff' },
+  poppins: {
+    regular: 'poppins-latin-400-normal.woff',
+    bold: 'poppins-latin-700-normal.woff',
+    italic: 'poppins-latin-400-italic.woff',
+    boldItalic: 'poppins-latin-700-italic.woff',
+  },
+  oswald: { regular: 'oswald-latin-400-normal.woff', bold: 'oswald-latin-700-normal.woff' },
+  bebas: { regular: 'bebas-neue-latin-400-normal.woff' },
 };
 
 const HELVETICA: Record<Variant, string> = {
@@ -371,9 +418,15 @@ function drawQrModules(doc: PDFKit.PDFDocument, x: number, y: number, size: numb
 function variablesOf(data: CertificatePdfData): CertificateVariables {
   return {
     aluno: data.studentName,
+    apelido: data.studentNickname ?? '',
+    nomeCompleto: data.studentFullName || data.studentName,
     grupo: data.organizationName,
     titulo: data.title,
     graduacao: data.graduationName ?? '',
+    cordaAtual: data.currentRopeName ?? '',
+    proximaCorda: data.nextRopeName ?? '',
+    evento: data.eventTitle ?? '',
+    dataEvento: data.eventDate ? formatInstantDateBR(data.eventDate) : '',
     data: formatCivilDateBR(data.issuedAt),
     dataExtenso: formatLongDateBR(data.issuedAt),
     codigo: data.verificationCode,

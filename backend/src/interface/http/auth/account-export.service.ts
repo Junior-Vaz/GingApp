@@ -198,7 +198,12 @@ export class AccountExportService {
         financialRecords: { orderBy: { id: 'asc' } },
         eventParticipations: { include: { event: { select: { id: true, title: true, date: true } } } },
         rodaParticipations: { include: { roda: { select: { id: true, title: true, date: true } } } },
-        certificates: { orderBy: { id: 'asc' } },
+        // So LIBERADOS; sem a copia do desenho (layoutSnapshot) nem a chave/hash do arquivo assinado (contrato de preparacao, secoes 4 e 8).
+        certificates: {
+          where: { status: 'RELEASED' },
+          orderBy: { id: 'asc' },
+          omit: { layoutSnapshot: true, signedStorageKey: true, signedSha256: true, signedByUserId: true },
+        },
         publicProfile: true,
       },
     });

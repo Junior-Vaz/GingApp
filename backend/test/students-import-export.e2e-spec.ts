@@ -149,7 +149,7 @@ describe('Alunos: importação e exportação CSV (e2e)', () => {
       assert.match(res.headers['content-disposition'], /attachment; filename="alunos-\d{4}-\d{2}-\d{2}\.csv"/);
       assert.equal(res.text.charCodeAt(0), 0xfeff, 'BOM UTF-8');
       const lines = res.text.slice(1).split('\r\n');
-      assert.equal(lines[0], 'Nome;Data de nascimento;E-mail;Telefone;CPF;Unidade;Situação;Data de ingresso');
+      assert.equal(lines[0], 'Nome;Data de nascimento;E-mail;Telefone;CPF;Unidade;Situação;Data de ingresso;Apelido;Nome completo');
       assert.ok(res.text.includes(`Ana Souza;05/03/2010;ana@e2e-import.local;(11) 91234-5678;529.982.247-25;${org.unitA.name};Ativo;`));
       assert.ok(res.text.includes(`"'=HYPERLINK(""http://x"")";`), 'fórmula neutralizada com apóstrofo');
       assert.ok(res.text.includes(";'+55 11 91234-5678;"));

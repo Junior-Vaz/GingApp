@@ -27,7 +27,8 @@ async function bootstrap(): Promise<void> {
   // exposedHeaders: o navegador só deixa o JS ler X-Total-Count (paginação) se for exposto aqui.
   app.enableCors({
     origin: parseCorsOrigins(process.env.CORS_ORIGINS),
-    exposedHeaders: [TOTAL_COUNT_HEADER, REQUEST_ID_HEADER],
+    // ZIP de certificados: o painel le a contagem (incluidos/ignorados) e o nome do arquivo sugerido.
+    exposedHeaders: [TOTAL_COUNT_HEADER, REQUEST_ID_HEADER, 'X-Certificates-Included', 'X-Certificates-Skipped', 'Content-Disposition'],
   });
   app.useGlobalPipes(
     new ValidationPipe({

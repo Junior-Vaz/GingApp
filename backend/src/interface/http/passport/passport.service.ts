@@ -44,7 +44,7 @@ export class PassportService {
         }),
         this.prisma.eventParticipant.count({ where: { organizationId, studentId, status: 'ATTENDED' } }),
         this.prisma.studentGraduation.count({ where: { organizationId, studentId } }),
-        this.prisma.certificate.count({ where: { organizationId, studentId } }),
+        this.prisma.certificate.count({ where: { organizationId, studentId, status: 'RELEASED' } }),
         this.prisma.studentGraduation.findFirst({
           where: { organizationId, studentId },
           orderBy: { graduatedAt: 'desc' },

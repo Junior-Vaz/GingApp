@@ -9,6 +9,7 @@ import { BCRYPT_ROUNDS } from '../../../shared/security/password-policy';
 import { revocationCutoff } from '../../../shared/security/token-revocation';
 import { generateGingappCode } from '../people/gingapp-code';
 import { deletePrivateFile } from '../registration-forms/private-storage';
+import { deleteSignedFiles } from '../certificates/certificate-signed-storage';
 import { anonymizeSubmissions } from '../registration-forms/submission-purge';
 import { deleteFeedFiles } from '../feed/feed-media-storage';
 import { CompetitorAnonymizer } from '../../../shared/privacy/competitor-anonymizer';
@@ -27,6 +28,8 @@ interface ReleasedByAnonymization {
   photos: unknown[];
   /** Alunos (matriculas) anonimizados. */
   studentIds: number[];
+  /** Chaves dos certificados ASSINADOS (arquivo privado) dos alunos anonimizados: colunas zeradas na transacao, arquivo apagado depois do commit. */
+  signedKeys: string[];
 }
 
 export interface AnonymizationResult {
@@ -89,7 +92,7 @@ export class AnonymizationService {
     // saem do disco depois do commit.
     const registrations = { count: 0, storageKeys: [] as string[], eventParticipantIds: [] as number[] };
     // Fotos (`/api/uploads/...`) soltas pela anonimizacao e alunos anonimizados: tratados DEPOIS do commit (LGPD).
-    const released: ReleasedByAnonymization = { photos: [], studentIds: [] };
+    const released: ReleasedByAnonymization = { photos: [], studentIds: [], signedKeys: [] };
     // Feed do grupo: posts/comentarios do titular perdem autor e texto; as fotos saem do disco depois do commit.
     const feed: FeedAnonymizationResult = { posts: 0, comments: 0, reactions: 0, media: 0, storageKeys: [] };
     const result = await this.prisma.$transaction((tx) => this.run(tx, request.id, user.id, passwordHash, now, registrations, feed, released), {
@@ -97,6 +100,8 @@ export class AnonymizationService {
       maxWait: 10_000,
     });
     for (const key of registrations.storageKeys) await deletePrivateFile(key).catch(() => undefined);
+    // Certificados assinados (scan do documento com assinaturas): o arquivo sai do disco depois do commit; falha vira log (nunca lanca).
+    const signedDeleted = await deleteSignedFiles(released.signedKeys);
     await deleteFeedFiles(feed.storageKeys);
     // Fotos de /api/uploads: some do disco (e a linha Upload) so o que NENHUMA outra coluna referencia mais; falha = log + GC semanal.
     const photosReaped = await this.uploadReaper.deleteUnreferenced(released.photos);
@@ -124,6 +129,7 @@ export class AnonymizationService {
         feedPostsAnonymized: feed.posts,
         feedCommentsAnonymized: feed.comments,
         feedMediaDeleted: feed.media,
+        certificateSignedFilesDeleted: signedDeleted,
         uploadsDeleted: photosReaped.deleted,
         uploadsKept: photosReaped.kept,
       },
@@ -159,7 +165,7 @@ export class AnonymizationService {
     now: Date,
     registrations: { count: number; storageKeys: string[]; eventParticipantIds: number[] } = { count: 0, storageKeys: [], eventParticipantIds: [] },
     feed?: FeedAnonymizationResult,
-    released: ReleasedByAnonymization = { photos: [], studentIds: [] },
+    released: ReleasedByAnonymization = { photos: [], studentIds: [], signedKeys: [] },
   ): Promise<AnonymizationResult> {
     // Fichas do login e as mescladas nelas (cadeia).
     const personIds = new Set<number>((await tx.person.findMany({ where: { userId }, select: { id: true } })).map((p) => p.id));
@@ -239,6 +245,8 @@ export class AnonymizationService {
         where: { id: s.id },
         data: {
           name: REMOVED_NAME,
+          nickname: null,
+          fullName: null,
           birthDate: null,
           document: null,
           phone: null,
@@ -256,6 +264,18 @@ export class AnonymizationService {
     }
     let occurrencesRetained = 0;
     if (studentIds.length > 0) {
+      // Certificado assinado (docs/CONTRATO_CERTIFICADOS_PREPARACAO.md secao 8): zera as colunas na transacao e junta as chaves
+      // para apagar o arquivo DEPOIS do commit (o certificado em si e preservado, como antes).
+      // UM comando (UPDATE ... RETURNING): apaga do disco exatamente as chaves que ESTE comando zerou (um envio concorrente que ganhou a
+      // linha antes é devolvido aqui; um que chega depois é recusado pelo envio, que lê o aluno já anonimizado).
+      const zeroed = await tx.$queryRaw<Array<{ signedStorageKey: string }>>`
+        UPDATE "Certificate" AS c SET "signedStorageKey" = NULL, "signedMime" = NULL, "signedBytes" = NULL, "signedSha256" = NULL,
+          "signedAt" = NULL, "signedByUserId" = NULL
+        FROM (SELECT "id", "signedStorageKey" AS "oldKey" FROM "Certificate"
+              WHERE "studentId" IN (${Prisma.join(studentIds)}) AND "signedStorageKey" IS NOT NULL FOR UPDATE) AS old
+        WHERE c."id" = old."id"
+        RETURNING old."oldKey" AS "signedStorageKey"`;
+      released.signedKeys.push(...zeroed.map((c) => c.signedStorageKey));
       await tx.classStudent.updateMany({ where: { studentId: { in: studentIds }, status: 'ACTIVE' }, data: { status: 'INACTIVE' } });
       await tx.rankingProfile.updateMany({ where: { studentId: { in: studentIds } }, data: { nickname: null, optInPublic: false, showcase: [] } });
       // Ginga Rank (docs/CONTRATO_RANK_ALUNO.md secao 6): os check-ins diarios (dias de uso do app) saem junto, com os

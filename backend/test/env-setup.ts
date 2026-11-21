@@ -144,3 +144,9 @@ process.env.TOURNAMENT_PHOTOS_PURGE = 'false';
 process.env.TOURNAMENT_PHOTO_THROTTLE_LIMIT = '100000';
 // Reconciliacao diaria das anonimizacoes do chaveamento: sem o job nos testes (tournament-photos.e2e-spec.ts chama runReconcile direto).
 process.env.TOURNAMENT_ANON_RECONCILE = 'false';
+// Certificados em lote (docs/CONTRATO_CERTIFICADOS_PREPARACAO.md): ZIP 5/min e envio do assinado 20/min por usuario em producao; altos nos
+// e2e (certificates-preparation-adversarial.e2e-spec.ts prova o 429 rebaixando o limite, lido a cada pedido).
+process.env.CERT_EXPORT_THROTTLE_LIMIT = '1000';
+process.env.CERT_SIGNED_THROTTLE_LIMIT = '1000';
+process.env.CERT_EXPORT_IP_THROTTLE_LIMIT = '100000';
+process.env.CERT_SIGNED_IP_THROTTLE_LIMIT = '100000';

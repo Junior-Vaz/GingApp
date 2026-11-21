@@ -193,7 +193,8 @@ export class RankingService implements OnModuleDestroy {
         where: { studentId },
         select: { id: true, graduatedAt: true, graduationLevel: { select: { order: true } } },
       }),
-      this.prisma.certificate.findMany({ where: { studentId }, select: { id: true, issuedAt: true, createdAt: true } }),
+      // Rascunho (certificado ainda nao liberado) NAO pontua: so RELEASED (docs/CONTRATO_CERTIFICADOS_PREPARACAO.md secao 4).
+      this.prisma.certificate.findMany({ where: { studentId, status: 'RELEASED' }, select: { id: true, issuedAt: true, createdAt: true } }),
       this.prisma.dailyCheckin.findMany({ where: { studentId }, select: { day: true } }),
     ]);
 

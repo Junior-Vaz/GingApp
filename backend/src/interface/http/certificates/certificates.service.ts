@@ -1,9 +1,9 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { CertificatePurpose, Prisma } from '@prisma/client';
+import { BadRequestException, HttpStatus, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { CertificatePurpose, CertificateStatus, Prisma } from '@prisma/client';
 import { Page, pageArgs } from '../../../shared/pagination/pagination';
 import { PrismaService } from '../../../shared/prisma/prisma.service';
 import { AuthenticatedUser } from '../../../shared/interfaces/jwt-payload.interface';
-import { UnitScopeService, unitScopeFilter } from '../../../shared/access/unit-scope';
+import { UnitScopeService, scopeAllows, unitScopeFilter } from '../../../shared/access/unit-scope';
 import { PermissionsService } from '../../../shared/access/permissions.service';
 import { frontendBaseUrl } from '../../../shared/mail/mail.config';
 import { renderCertificatePdf } from './certificate-pdf';
@@ -16,33 +16,39 @@ import { UpdateCertificateDto } from './dto/update-certificate.dto';
 import { AuditAction, AuditEntity } from '../../../shared/audit/audit-actions';
 import { AuditService } from '../../../shared/audit/audit.service';
 import { RankingService } from '../ranking/ranking.service';
-import { LEVEL_SELECT, withRope } from '../graduations/rope';
+import { CertificateErrorCode, certificateError } from './certificate-errors';
+import { deleteSignedFiles, readSignedFile } from './certificate-signed-storage';
+import { CERT_INCLUDE, OMIT_SNAPSHOT, toCertificateView } from './certificate-view';
 
 const CERTIFICATE_NOT_FOUND = 'Certificado não encontrado.';
+const RELEASED_MESSAGE = 'Este certificado já foi liberado: a corda e o evento só podem ser alterados em rascunho.';
+/** Advisory lock do lote por grupo (o mesmo de CertificatePreparationService): lote e PATCH de evento não furam a regra aluno+evento. */
+export const BULK_LOCK_NS = 0x6362; // "cb"
 
-const PDF_INCLUDE = {
-  student: { select: { name: true } },
+/** Tudo que o PDF precisa (e o ZIP reaproveita): nomes (aluno/apelido/nome completo), graduação, cordas, evento e o arquivo assinado. */
+export const CERT_PDF_INCLUDE = {
+  student: { select: { name: true, nickname: true, fullName: true, person: { select: { nickname: true } } } },
   organization: { select: { name: true } },
   studentGraduation: { select: { graduationLevel: { select: { name: true } } } },
+  fromLevel: { select: { name: true } },
+  toLevel: { select: { name: true } },
+  event: { select: { title: true, date: true } },
 } satisfies Prisma.CertificateInclude;
 
-/** Leitura (lista, detalhe, /me): aluno + a graduação de origem com o nível no contrato de corda. */
-const LIST_INCLUDE = {
-  student: { select: { id: true, name: true, photo: true } },
-  studentGraduation: { select: { id: true, graduatedAt: true, graduationLevel: { select: LEVEL_SELECT } } },
-} satisfies Prisma.CertificateInclude;
+export type CertificatePdfRow = Prisma.CertificateGetPayload<{ include: typeof CERT_PDF_INCLUDE }>;
 
-/** A cópia do desenho (até 64 KB) só serve ao PDF: nunca vai nas respostas de leitura (que trazem `templateId`). */
-const OMIT_SNAPSHOT = { layoutSnapshot: true } satisfies Prisma.CertificateOmit;
+/** Resultado de um PDF/arquivo pronto para responder (o `contentType` muda quando o aluno recebe o assinado). */
+export interface CertificateFile {
+  filename: string;
+  buffer: Buffer;
+  contentType: string;
+}
 
-/** studentGraduation.graduationLevel sempre com {id, name, order, color, style, colors}; sem graduação = null. */
-function withGraduationRope<C extends { studentGraduation: { graduationLevel: Parameters<typeof withRope>[0] } | null }>(certificate: C) {
-  return {
-    ...certificate,
-    studentGraduation: certificate.studentGraduation
-      ? { ...certificate.studentGraduation, graduationLevel: withRope(certificate.studentGraduation.graduationLevel) }
-      : null,
-  };
+const SIGNED_EXTENSIONS: Record<string, string> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+
+/** Extensão do arquivo assinado pelo mime gravado (nome de download; nunca vem do cliente). */
+export function signedExtensionOf(mime: string | null | undefined): string {
+  return (mime && SIGNED_EXTENSIONS[mime]) || 'pdf';
 }
 
 /**
@@ -51,9 +57,9 @@ function withGraduationRope<C extends { studentGraduation: { graduationLevel: Pa
  * `cuid()` no schema) — é esse código, não o `id`, que vai no QR Code e na URL pública de
  * verificação (`PublicCertificatesController`).
  *
- * Certificate não tem campo status (mesmo caso de Event): "remover" apaga de verdade — não há
- * como emitir um certificado por engano e simplesmente escondê-lo, mas também não faz sentido
- * manter um certificado cancelado "vivo" com um QR Code que ainda valida.
+ * Situação (docs/CONTRATO_CERTIFICADOS_PREPARACAO.md §4): `DRAFT` (rascunho) é invisível a quem não é equipe do grupo — aluno
+ * (/me, /pdf, /signed), QR público, ranking, passaporte, ficha compartilhada e exportação de conta só veem `RELEASED`. "Remover"
+ * apaga de verdade (e o arquivo assinado junto): não faz sentido manter um certificado cancelado "vivo" com um QR Code que valida.
  */
 @Injectable()
 export class CertificatesService {
@@ -95,101 +101,139 @@ export class CertificatesService {
     const where: Prisma.CertificateWhereInput = {
       organizationId,
       ...(query.studentId !== undefined ? { studentId: query.studentId } : {}),
+      ...(query.status !== undefined ? { status: query.status } : {}),
+      ...(query.eventId !== undefined ? { eventId: query.eventId } : {}),
+      ...(query.signed === 'true' ? { signedStorageKey: { not: null } } : query.signed === 'false' ? { signedStorageKey: null } : {}),
       AND: and,
     };
 
     const [items, total] = await Promise.all([
       this.prisma.certificate.findMany({
         where,
-        include: LIST_INCLUDE,
+        include: CERT_INCLUDE,
         omit: OMIT_SNAPSHOT,
         orderBy: { id: 'desc' },
         ...pageArgs(query),
       }),
       this.prisma.certificate.count({ where }),
     ]);
-    return { items: items.map(withGraduationRope), total };
+    return { items: items.map(toCertificateView), total };
   }
 
   async findOne(organizationId: number, id: number, user?: AuthenticatedUser) {
     const scope = await this.unitScope.resolve(user, organizationId);
     const certificate = await this.prisma.certificate.findFirst({
       where: { id, organizationId, student: unitScopeFilter(scope) },
-      include: LIST_INCLUDE,
+      include: CERT_INCLUDE,
       omit: OMIT_SNAPSHOT,
     });
     if (!certificate) {
-      throw new NotFoundException('Certificado não encontrado.');
+      throw new NotFoundException(CERTIFICATE_NOT_FOUND);
     }
-    return withGraduationRope(certificate);
+    return toCertificateView(certificate);
   }
 
-  /** Certificados do usuário autenticado ou de seus dependentes — mesmo padrão de
-   * StudentsService.findMine/FinanceService.findMine. */
+  /** Certificados LIBERADOS do usuário autenticado ou de seus dependentes — mesmo padrão de
+   * StudentsService.findMine/FinanceService.findMine. Rascunho nunca aparece. */
   async findMine(organizationId: number, userId: number) {
     const myStudents = await this.studentsService.findMine(organizationId, userId);
     const studentIds = myStudents.map((s) => s.id);
     if (studentIds.length === 0) return [];
 
     const rows = await this.prisma.certificate.findMany({
-      where: { organizationId, studentId: { in: studentIds } },
-      include: LIST_INCLUDE,
+      where: { organizationId, studentId: { in: studentIds }, status: CertificateStatus.RELEASED },
+      include: CERT_INCLUDE,
       omit: OMIT_SNAPSHOT,
       orderBy: { id: 'desc' },
     });
-    return rows.map(withGraduationRope);
+    return rows.map(toCertificateView);
   }
 
   /**
-   * PDF do certificado (GET /certificates/:id/pdf). Mesmo escopo da leitura: quem tem `certificates:view` na matriz
-   * (Mestre/Professor) baixa os do grupo (com o escopo de unidade do professor); ALUNO/RESPONSAVEL só os próprios/
-   * dependentes. Qualquer outro caso (inclusive certificado de outro grupo) = 404.
+   * Certificado (com tudo do PDF) visível a este usuário: quem tem `certificates:view` na matriz (Mestre/Professor/Instrutor)
+   * enxerga os do grupo (rascunho inclusive, com o escopo de unidade); ALUNO/RESPONSAVEL só os LIBERADOS dos próprios/dependentes.
+   * Qualquer outro caso (inclusive certificado de outro grupo ou rascunho para o aluno) = null.
    */
-  async buildPdf(organizationId: number, id: number, user: AuthenticatedUser): Promise<{ filename: string; buffer: Buffer }> {
-    let certificate;
+  async loadVisible(organizationId: number, id: number, user: AuthenticatedUser): Promise<{ row: CertificatePdfRow; staff: boolean } | null> {
     if (await this.permissions.can(user, 'certificates', 'view')) {
       const scope = await this.unitScope.resolve(user, organizationId);
-      certificate = await this.prisma.certificate.findFirst({
+      const row = await this.prisma.certificate.findFirst({
         where: { id, organizationId, student: unitScopeFilter(scope) },
-        include: PDF_INCLUDE,
+        include: CERT_PDF_INCLUDE,
       });
-    } else {
-      const myStudents = await this.studentsService.findMine(organizationId, user.id);
-      certificate = await this.prisma.certificate.findFirst({
-        where: { id, organizationId, studentId: { in: myStudents.map((s) => s.id) } },
-        include: PDF_INCLUDE,
-      });
+      return row ? { row, staff: true } : null;
     }
-    if (!certificate) throw new NotFoundException(CERTIFICATE_NOT_FOUND);
-    const rendered = await this.render(certificate, true);
+    const myStudents = await this.studentsService.findMine(organizationId, user.id);
+    const row = await this.prisma.certificate.findFirst({
+      where: { id, organizationId, studentId: { in: myStudents.map((s) => s.id) }, status: CertificateStatus.RELEASED },
+      include: CERT_PDF_INCLUDE,
+    });
+    return row ? { row, staff: false } : null;
+  }
+
+  /**
+   * Arquivo do certificado (GET /certificates/:id/pdf). Equipe: SEMPRE o PDF gerado (rascunho inclusive, sem marca d'água, para
+   * imprimir e assinar). ALUNO/RESPONSAVEL: só LIBERADO, e se houver arquivo ASSINADO ele substitui o gerado (Content-Type do
+   * arquivo). Qualquer outro caso = 404.
+   */
+  async buildPdf(organizationId: number, id: number, user: AuthenticatedUser): Promise<CertificateFile> {
+    const found = await this.loadVisible(organizationId, id, user);
+    if (!found) throw new NotFoundException(CERTIFICATE_NOT_FOUND);
+    const { row, staff } = found;
+    let file: CertificateFile | null = null;
+    if (!staff && row.signedStorageKey) file = await this.signedFileOf(row);
+    const servedSigned = file !== null;
+    if (!file) {
+      const rendered = await this.render(row, true);
+      file = { ...rendered, contentType: 'application/pdf' };
+    }
     await this.audit.record({
       organizationId,
       action: AuditAction.CERTIFICATE_DOWNLOAD,
       entity: AuditEntity.CERTIFICATE,
       entityId: id,
-      meta: { studentId: certificate.studentId },
+      meta: { studentId: row.studentId, signed: servedSigned },
     });
-    return rendered;
+    return file;
   }
 
-  /** PDF público pelo código de verificação (QR). Só o que a verificação pública já expõe (sem graduação). */
+  /** Arquivo assinado gravado (null se o arquivo sumiu do disco: o chamador cai no gerado / 404). */
+  async signedFileOf(row: { id: number; verificationCode: string; signedStorageKey: string | null; signedMime: string | null }): Promise<CertificateFile | null> {
+    if (!row.signedStorageKey) return null;
+    const buffer = await readSignedFile(row.signedStorageKey);
+    if (!buffer) {
+      this.logger.warn(`Certificado ${row.id}: arquivo assinado ausente no disco.`);
+      return null;
+    }
+    const mime = row.signedMime ?? 'application/pdf';
+    return { filename: `certificado-assinado-${row.verificationCode}.${signedExtensionOf(mime)}`, buffer, contentType: mime };
+  }
+
+  /** PDF público pelo código de verificação (QR). Só LIBERADO; só o que a verificação pública já expõe (sem graduação/cordas). */
   async buildPublicPdf(verificationCode: string): Promise<{ filename: string; buffer: Buffer }> {
-    const certificate = await this.prisma.certificate.findUnique({ where: { verificationCode }, include: PDF_INCLUDE });
+    const certificate = await this.prisma.certificate.findFirst({
+      where: { verificationCode, status: CertificateStatus.RELEASED },
+      include: CERT_PDF_INCLUDE,
+    });
     if (!certificate) throw new NotFoundException(CERTIFICATE_NOT_FOUND);
     return this.render(certificate, false);
   }
 
-  private async render(
-    certificate: Prisma.CertificateGetPayload<{ include: typeof PDF_INCLUDE }>,
-    withGraduation: boolean,
-  ): Promise<{ filename: string; buffer: Buffer }> {
+  /** Renderiza o PDF GERADO (nunca o assinado). `withGraduation=false` (QR público) esconde graduação e cordas. */
+  async render(certificate: CertificatePdfRow, withGraduation: boolean): Promise<{ filename: string; buffer: Buffer }> {
     const appUrl = frontendBaseUrl('APP');
     const buffer = await renderCertificatePdf(
       {
         organizationName: certificate.organization.name,
         studentName: certificate.student.name,
+        studentNickname: certificate.student.nickname ?? certificate.student.person?.nickname ?? null,
+        studentFullName: certificate.student.fullName,
         title: certificate.title,
         graduationName: withGraduation ? (certificate.studentGraduation?.graduationLevel.name ?? null) : null,
+        currentRopeName: withGraduation ? (certificate.fromLevel?.name ?? null) : null,
+        nextRopeName: withGraduation ? (certificate.toLevel?.name ?? null) : null,
+        eventTitle: certificate.event?.title ?? null,
+        eventDate: certificate.event?.date ?? null,
         issuedAt: certificate.issuedAt ?? certificate.createdAt,
         verificationCode: certificate.verificationCode,
         verificationUrl: appUrl ? `${appUrl}/verificar/${certificate.verificationCode}` : null,
@@ -215,10 +259,10 @@ export class CertificatesService {
 
   /** Verificação pública (sem autenticação) pelo código do QR Code — retorna só o mínimo
    * necessário para confirmar autenticidade, nunca dados sensíveis do aluno (documento,
-   * contato) nem o organizationId/studentId internos. */
+   * contato) nem o organizationId/studentId internos. Rascunho = 404 (igual ao inexistente). */
   async findByVerificationCode(verificationCode: string) {
-    const certificate = await this.prisma.certificate.findUnique({
-      where: { verificationCode },
+    const certificate = await this.prisma.certificate.findFirst({
+      where: { verificationCode, status: CertificateStatus.RELEASED },
       include: { student: { select: { name: true } }, organization: { select: { name: true } } },
     });
     if (!certificate) {
@@ -259,6 +303,7 @@ export class CertificatesService {
       dto.studentGraduationId ? CertificatePurpose.GRADUACAO : CertificatePurpose.OUTRO,
     );
 
+    const status = dto.status ?? CertificateStatus.RELEASED;
     const created = await this.prisma.certificate.create({
       data: {
         organizationId,
@@ -269,8 +314,10 @@ export class CertificatesService {
         fileUrl: dto.fileUrl,
         templateId,
         layoutSnapshot: layoutSnapshot as unknown as Prisma.InputJsonValue,
+        status,
+        releasedAt: status === CertificateStatus.RELEASED ? new Date() : null,
       },
-      include: { student: { select: { id: true, name: true } } },
+      include: CERT_INCLUDE,
       omit: OMIT_SNAPSHOT,
     });
     await this.audit.record({
@@ -278,31 +325,102 @@ export class CertificatesService {
       action: AuditAction.CERTIFICATE_ISSUE,
       entity: AuditEntity.CERTIFICATE,
       entityId: created.id,
-      meta: { studentId: dto.studentId, studentGraduationId: dto.studentGraduationId ?? null, templateId },
+      meta: { studentId: dto.studentId, studentGraduationId: dto.studentGraduationId ?? null, templateId, status },
     });
-    this.ranking.queueSync(dto.studentId); // Ginga Rank (fire-and-forget): +20 por certificado
-    return created;
+    if (status === CertificateStatus.RELEASED) this.ranking.queueSync(dto.studentId); // Ginga Rank (fire-and-forget): +20 por certificado
+    return toCertificateView(created);
   }
 
   async update(organizationId: number, id: number, dto: UpdateCertificateDto, user?: AuthenticatedUser) {
-    await this.findOne(organizationId, id, user);
-
-    return this.prisma.certificate.update({
-      where: { id },
-      data: {
-        title: dto.title,
-        issuedAt: dto.issuedAt ? new Date(dto.issuedAt) : undefined,
-        fileUrl: dto.fileUrl,
-        // templateId/layoutSnapshot NUNCA mudam aqui (contrato secao 7, item 3).
-      },
-      include: { student: { select: { id: true, name: true } } },
-      omit: OMIT_SNAPSHOT,
+    const scope = await this.unitScope.resolve(user, organizationId);
+    const current = await this.prisma.certificate.findFirst({
+      where: { id, organizationId, student: unitScopeFilter(scope) },
+      select: { id: true, status: true, studentId: true },
     });
+    if (!current) throw new NotFoundException(CERTIFICATE_NOT_FOUND);
+
+    // Corda que vai receber e evento só mudam em RASCUNHO (liberado = documento já entregue).
+    const touchesDraftOnly = dto.toLevelId !== undefined || dto.eventId !== undefined;
+    if (touchesDraftOnly && current.status !== CertificateStatus.DRAFT) {
+      throw certificateError(
+        HttpStatus.CONFLICT,
+        CertificateErrorCode.CERTIFICATE_RELEASED,
+        RELEASED_MESSAGE,
+      );
+    }
+    if (typeof dto.toLevelId === 'number') {
+      const level = await this.prisma.graduationLevel.findFirst({ where: { id: dto.toLevelId, organizationId }, select: { id: true } });
+      if (!level) throw new BadRequestException('Corda inválida para esta organização.');
+    }
+    if (typeof dto.eventId === 'number') {
+      const event = await this.prisma.event.findFirst({ where: { id: dto.eventId, organizationId }, select: { id: true, unitId: true } });
+      if (!event || !scopeAllows(scope, event.unitId)) throw new BadRequestException('Evento inválido para esta organização.');
+    }
+
+    // Campo só-de-rascunho: o UPDATE leva `status: DRAFT` no WHERE (uma liberação concorrente entre a checagem acima e a gravação
+    // vira 409, nunca altera um certificado já liberado).
+    const where: Prisma.CertificateWhereUniqueInput = touchesDraftOnly ? { id, status: CertificateStatus.DRAFT } : { id };
+    const data: Prisma.CertificateUncheckedUpdateInput = {
+      title: dto.title,
+      issuedAt: dto.issuedAt ? new Date(dto.issuedAt) : undefined,
+      fileUrl: dto.fileUrl,
+      toLevelId: dto.toLevelId,
+      eventId: dto.eventId,
+      // templateId/layoutSnapshot NUNCA mudam aqui (contrato secao 7, item 3).
+    };
+    try {
+      let updated;
+      if (typeof dto.eventId === 'number') {
+        // Mesma regra do lote (um certificado por aluno e evento), sob o MESMO advisory lock do lote: dois PATCH/lotes simultâneos não furam.
+        updated = await this.prisma.$transaction(async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(${BULK_LOCK_NS}::int, ${organizationId}::int)`;
+          const duplicate = await tx.certificate.findFirst({
+            where: { organizationId, eventId: dto.eventId as number, studentId: current.studentId, id: { not: id } },
+            select: { id: true },
+          });
+          if (duplicate) {
+            throw certificateError(
+              HttpStatus.CONFLICT,
+              CertificateErrorCode.CERTIFICATE_DUPLICATE_EVENT,
+              'Este aluno já tem certificado neste evento.',
+            );
+          }
+          return tx.certificate.update({ where, data, include: CERT_INCLUDE, omit: OMIT_SNAPSHOT });
+        });
+      } else {
+        updated = await this.prisma.certificate.update({ where, data, include: CERT_INCLUDE, omit: OMIT_SNAPSHOT });
+      }
+      return toCertificateView(updated);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+        // Sumiu (excluído em paralelo) ou deixou de ser rascunho entre a checagem e a gravação.
+        if (touchesDraftOnly && (await this.prisma.certificate.count({ where: { id, organizationId } })) > 0) {
+          throw certificateError(HttpStatus.CONFLICT, CertificateErrorCode.CERTIFICATE_RELEASED, RELEASED_MESSAGE);
+        }
+        throw new NotFoundException(CERTIFICATE_NOT_FOUND);
+      }
+      throw error;
+    }
   }
 
   async remove(organizationId: number, id: number, user?: AuthenticatedUser): Promise<void> {
-    const certificate = await this.findOne(organizationId, id, user);
-    await this.prisma.certificate.delete({ where: { id } });
-    this.ranking.queueSync(certificate.studentId); // Ginga Rank (remove os pontos do certificado)
+    const scope = await this.unitScope.resolve(user, organizationId);
+    const certificate = await this.prisma.certificate.findFirst({
+      where: { id, organizationId, student: unitScopeFilter(scope) },
+      select: { id: true },
+    });
+    if (!certificate) throw new NotFoundException(CERTIFICATE_NOT_FOUND);
+    // DELETE ... RETURNING: a chave apagada do disco é a que a PRÓPRIA exclusão removeu (um envio que substituiu o assinado no meio
+    // da corrida não deixa arquivo órfão).
+    let deleted: { studentId: number; signedStorageKey: string | null };
+    try {
+      deleted = await this.prisma.certificate.delete({ where: { id }, select: { studentId: true, signedStorageKey: true } });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') throw new NotFoundException(CERTIFICATE_NOT_FOUND);
+      throw error;
+    }
+    // O arquivo assinado sai do disco DEPOIS do commit (falha de disco = log; nunca desfaz a exclusão).
+    await deleteSignedFiles([deleted.signedStorageKey], this.logger);
+    this.ranking.queueSync(deleted.studentId); // Ginga Rank (remove os pontos do certificado)
   }
 }

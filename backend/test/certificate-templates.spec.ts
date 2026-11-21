@@ -276,9 +276,19 @@ describe('Modelos de certificado — elemento LINHA (validação, unitário)', (
 });
 
 describe('Modelos de certificado — variáveis, logo e presets (unitário)', () => {
-  it('lista de variáveis do contrato (secao 3), na ordem', () => {
-    assert.deepEqual([...CERTIFICATE_VARIABLES], ['aluno', 'grupo', 'titulo', 'graduacao', 'data', 'dataExtenso', 'codigo', 'link']);
-    assert.deepEqual([...FONT_KEYS], ['helvetica', 'playfair', 'cinzel', 'lora', 'montserrat', 'greatvibes']);
+  it('lista de variáveis e de fontes do contrato (preparação, secoes 2 e 3), na ordem', () => {
+    assert.deepEqual(
+      [...CERTIFICATE_VARIABLES],
+      ['aluno', 'apelido', 'nomeCompleto', 'grupo', 'titulo', 'graduacao', 'cordaAtual', 'proximaCorda', 'evento', 'dataEvento', 'data', 'dataExtenso', 'codigo', 'link'],
+    );
+    assert.deepEqual(
+      [...FONT_KEYS],
+      [
+        'helvetica', 'playfair', 'cinzel', 'lora', 'montserrat', 'greatvibes',
+        'cormorant', 'ebgaramond', 'baskerville', 'merriweather', 'cinzeldecorative', 'pinyon', 'alexbrush', 'dancing', 'parisienne',
+        'poppins', 'oswald', 'bebas',
+      ],
+    );
   });
 
   it('substituição simples: todas as variáveis; ausente/null = vazio; texto sem variável fica igual', () => {
@@ -469,7 +479,7 @@ describe('Modelos de certificado — renderizador (unitário)', () => {
   it('todas as fontes e variantes carregam (bold/italic que a fonte não tem é ignorado)', async () => {
     const texts = FONT_KEYS.flatMap((fontKey, i) =>
       [false, true].map((bold, j) => ({
-        id: `f${i}-${j}`, type: 'text', x: 1, y: 1 + i * 12 + j * 6, w: 60, h: 5, text: 'Ação coração', fontKey, size: 12, color: '#000000',
+        id: `f${i}-${j}`, type: 'text', x: 1, y: 1 + (i * 2 + j) * 2.7, w: 60, h: 2.5, text: 'Ação coração', fontKey, size: 12, color: '#000000',
         align: 'left', vAlign: 'top', bold, italic: true, uppercase: false, letterSpacing: 0, lineHeight: 1.2,
       })),
     );

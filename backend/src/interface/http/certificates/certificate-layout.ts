@@ -1,5 +1,5 @@
 /**
- * Desenho do certificado (docs/CONTRATO_CERTIFICADOS_MODELOS.md secoes 2, 3 e 4): tipos, listas SSOT (fontes, usos,
+ * Desenho do certificado (docs/CONTRATO_CERTIFICADOS_MODELOS.md secoes 2, 3 e 4; listas finais em docs/CONTRATO_CERTIFICADOS_PREPARACAO.md secoes 2 e 3): tipos, listas SSOT (fontes, usos,
  * variaveis), validacao/normalizacao PURA (sem banco) e substituicao de variaveis. Testado em
  * test/certificate-templates.spec.ts. A validacao de PROPRIEDADE das imagens (upload do proprio grupo) fica no service.
  */
@@ -11,7 +11,26 @@ import { normalizeUserText } from '../feed/feed-text';
 // ---------------------------------------------------------------------------------------------------------------
 
 /** SSOT das fontes (contrato secao 4). `helvetica` = fonte padrao embutida do PDF. */
-export const FONT_KEYS = ['helvetica', 'playfair', 'cinzel', 'lora', 'montserrat', 'greatvibes'] as const;
+export const FONT_KEYS = [
+  'helvetica',
+  'playfair',
+  'cinzel',
+  'lora',
+  'montserrat',
+  'greatvibes',
+  'cormorant',
+  'ebgaramond',
+  'baskerville',
+  'merriweather',
+  'cinzeldecorative',
+  'pinyon',
+  'alexbrush',
+  'dancing',
+  'parisienne',
+  'poppins',
+  'oswald',
+  'bebas',
+] as const;
 export type FontKey = (typeof FONT_KEYS)[number];
 
 /** Variantes que cada fonte tem: flag que a fonte nao tem e ignorada no PDF (o editor a desabilita). */
@@ -22,6 +41,40 @@ export const FONT_VARIANTS: Record<FontKey, { bold: boolean; italic: boolean }> 
   lora: { bold: true, italic: true },
   montserrat: { bold: true, italic: true },
   greatvibes: { bold: false, italic: false },
+  cormorant: { bold: true, italic: true },
+  ebgaramond: { bold: true, italic: true },
+  baskerville: { bold: true, italic: true },
+  merriweather: { bold: true, italic: true },
+  cinzeldecorative: { bold: true, italic: false },
+  pinyon: { bold: false, italic: false },
+  alexbrush: { bold: false, italic: false },
+  dancing: { bold: true, italic: false },
+  parisienne: { bold: false, italic: false },
+  poppins: { bold: true, italic: true },
+  oswald: { bold: true, italic: false },
+  bebas: { bold: false, italic: false },
+};
+
+/** Grupo de cada fonte no seletor do painel (contrato de preparacao secao 3). */
+export const FONT_GROUPS: Record<FontKey, 'Sem serifa' | 'Serifa' | 'Manuscrita' | 'Destaque'> = {
+  helvetica: 'Sem serifa',
+  playfair: 'Serifa',
+  cinzel: 'Serifa',
+  lora: 'Serifa',
+  montserrat: 'Sem serifa',
+  greatvibes: 'Manuscrita',
+  cormorant: 'Serifa',
+  ebgaramond: 'Serifa',
+  baskerville: 'Serifa',
+  merriweather: 'Serifa',
+  cinzeldecorative: 'Destaque',
+  pinyon: 'Manuscrita',
+  alexbrush: 'Manuscrita',
+  dancing: 'Manuscrita',
+  parisienne: 'Manuscrita',
+  poppins: 'Sem serifa',
+  oswald: 'Destaque',
+  bebas: 'Destaque',
 };
 
 /** Usos do modelo (contrato secao 5); espelha o enum CertificatePurpose do Prisma. */
@@ -29,7 +82,22 @@ export const CERTIFICATE_PURPOSES = ['GRADUACAO', 'BATIZADO', 'EVENTO', 'PARTICI
 export type CertificatePurposeKey = (typeof CERTIFICATE_PURPOSES)[number];
 
 /** Variaveis de texto (contrato secao 3). Painel e backend usam EXATAMENTE esta lista. */
-export const CERTIFICATE_VARIABLES = ['aluno', 'grupo', 'titulo', 'graduacao', 'data', 'dataExtenso', 'codigo', 'link'] as const;
+export const CERTIFICATE_VARIABLES = [
+  'aluno',
+  'apelido',
+  'nomeCompleto',
+  'grupo',
+  'titulo',
+  'graduacao',
+  'cordaAtual',
+  'proximaCorda',
+  'evento',
+  'dataEvento',
+  'data',
+  'dataExtenso',
+  'codigo',
+  'link',
+] as const;
 export type CertificateVariable = (typeof CERTIFICATE_VARIABLES)[number];
 export type CertificateVariables = Partial<Record<CertificateVariable, string | null | undefined>>;
 

@@ -3,6 +3,7 @@ import { isEmail } from 'class-validator';
 import { unescapeFormulaCell } from '../../../shared/csv/csv';
 import { formatCpf, isValidCpf } from '../../../shared/security/person-document';
 import { normalizeGingappCode } from '../people/gingapp-code';
+import { normalizeUserText } from '../feed/feed-text';
 
 /**
  * Regras PURAS de validacao/normalizacao de uma linha da importacao de alunos (POST /students/import) — sem banco,
@@ -107,6 +108,9 @@ export interface RawStudentRow {
   /** Ficha unica: CPF do responsavel (crianca sem CPF; exige nascimento) e codigo GingApp de quem ja tem ficha. */
   guardianDocument?: string | null;
   gingappCode?: string | null;
+  /** Colunas "Apelido" e "Nome completo". */
+  nickname?: string | null;
+  fullName?: string | null;
 }
 
 export interface UnitRef {
@@ -129,10 +133,15 @@ export interface ParsedStudentRow {
   guardianDocument: string | null;
   /** Codigo GingApp canonico (GING-XXXX-XXXX). */
   gingappCode: string | null;
+  /** Apelido (<= 40) e nome completo (<= 120) NESTE grupo; null = nao informado. */
+  nickname: string | null;
+  fullName: string | null;
 }
 
 const NAME_MIN = 2;
 const NAME_MAX = 120;
+export const NICKNAME_MAX = 40;
+export const FULL_NAME_MAX = 120;
 
 /**
  * Valida uma linha. `units` = unidades do grupo indexadas por nome normalizado. Devolve a linha normalizada OU a
@@ -221,6 +230,11 @@ export function parseStudentRow(
     if (!gingappCode) errors.push('Código GingApp inválido.');
   }
 
+  const nickname = normalizeUserText(cleanCell(raw.nickname), false);
+  if (nickname && nickname.length > NICKNAME_MAX) errors.push(`Apelido deve ter no máximo ${NICKNAME_MAX} caracteres.`);
+  const fullName = normalizeUserText(cleanCell(raw.fullName), false);
+  if (fullName && fullName.length > FULL_NAME_MAX) errors.push(`Nome completo deve ter no máximo ${FULL_NAME_MAX} caracteres.`);
+
   if (errors.length > 0) return { ok: false, errors };
-  return { ok: true, row: { name, birthDate, email, phone, document, unitId, status, joinedAt, guardianDocument, gingappCode } };
+  return { ok: true, row: { name, birthDate, email, phone, document, unitId, status, joinedAt, guardianDocument, gingappCode, nickname, fullName } };
 }

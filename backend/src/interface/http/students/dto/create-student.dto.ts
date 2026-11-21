@@ -13,12 +13,31 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { IsImageRef } from '../../../../shared/uploads/image-ref';
+import { normalizeUserText } from '../../feed/feed-text';
+
+/** Texto de uma linha normalizado (NFC, sem controle, espacos colapsados); vazio ("") vira null. Nao-texto segue (o @IsString reprova). */
+export const studentTextOrNull = ({ value }: { value: unknown }): unknown => (typeof value === 'string' ? normalizeUserText(value, false) : value);
 
 export class CreateStudentDto {
   @IsString()
   @MinLength(2)
   name!: string;
+
+  /** Apelido do aluno NESTE grupo (variavel {apelido} dos certificados); ate 40 caracteres; "" = sem apelido. */
+  @IsOptional()
+  @Transform(studentTextOrNull)
+  @IsString()
+  @MaxLength(40, { message: 'nickname deve ter no máximo 40 caracteres.' })
+  nickname?: string | null;
+
+  /** Nome completo do aluno NESTE grupo (variavel {nomeCompleto}); ate 120 caracteres; "" = sem nome completo. */
+  @IsOptional()
+  @Transform(studentTextOrNull)
+  @IsString()
+  @MaxLength(120, { message: 'fullName deve ter no máximo 120 caracteres.' })
+  fullName?: string | null;
 
   @IsOptional()
   @IsInt()

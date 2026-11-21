@@ -272,6 +272,8 @@ export class StudentsService {
               unitId,
               personId: person.id,
               name: dto.name,
+              nickname: dto.nickname,
+              fullName: dto.fullName,
               birthDate,
               document,
               phone: dto.phone,
@@ -316,6 +318,8 @@ export class StudentsService {
       data: {
         unitId: dto.unitId,
         name: dto.name,
+        nickname: dto.nickname,
+        fullName: dto.fullName,
         // null limpa a coluna (NULL); undefined deixa como esta.
         birthDate: dto.birthDate === null ? null : dto.birthDate ? new Date(dto.birthDate) : undefined,
         document,

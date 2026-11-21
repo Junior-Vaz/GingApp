@@ -13,7 +13,13 @@ export function pdfText(pdf: Buffer): string {
     try {
       content = inflateSync(Buffer.from(match[1], 'latin1')).toString('latin1');
     } catch {
-      continue; // stream não comprimido com Flate (ou binário de imagem): ignora
+      try {
+        // O padrão acima engole um CR opcional antes de "endstream": se o último byte do stream comprimido for 0x0D (1/256),
+        // o inflate falha por truncamento. Devolve o byte e tenta de novo (senão o teste ficava intermitente).
+        content = inflateSync(Buffer.from(`${match[1]}`, 'latin1')).toString('latin1');
+      } catch {
+        continue; // stream não comprimido com Flate (ou binário de imagem): ignora
+      }
     }
     if (!content.includes('BT')) continue;
     for (const hex of content.matchAll(/<([0-9a-fA-F]+)>/g)) parts.push(Buffer.from(hex[1], 'hex').toString('latin1'));

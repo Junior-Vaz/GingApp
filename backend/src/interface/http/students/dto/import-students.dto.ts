@@ -80,6 +80,18 @@ export class ImportStudentRowDto {
   @IsString()
   @MaxLength(50)
   gingappCode?: string;
+
+  /** Coluna "Apelido" (<= 40 caracteres; validado por linha no service). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  nickname?: string;
+
+  /** Coluna "Nome completo" (<= 120 caracteres; validado por linha no service). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  fullName?: string;
 }
 
 export class ImportStudentsDto {

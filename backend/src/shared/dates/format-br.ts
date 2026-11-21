@@ -23,6 +23,13 @@ export function formatInstantBR(date: Date): string {
   return `${get('day')}/${get('month')}/${get('year')} às ${get('hour')}:${get('minute')}`;
 }
 
+/** "dd/MM/yyyy" de um INSTANTE (data do evento), no fuso America/Sao_Paulo (o dia que o grupo enxerga, nao o UTC). */
+export function formatInstantDateBR(date: Date): string {
+  const parts = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' }).formatToParts(date);
+  const get = (type: string): string => parts.find((p) => p.type === type)?.value ?? '';
+  return `${get('day')}/${get('month')}/${get('year')}`;
+}
+
 const WEEKDAYS_PT = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
 
 /**

@@ -203,7 +203,7 @@ export class RankingStudentService {
           })
         : Promise.resolve([]),
       certRows.length
-        ? this.prisma.certificate.findMany({ where: { id: { in: ids(certRows.map((r) => r.refId)) }, studentId: student.id }, select: { id: true, title: true } })
+        ? this.prisma.certificate.findMany({ where: { id: { in: ids(certRows.map((r) => r.refId)) }, studentId: student.id, status: 'RELEASED' }, select: { id: true, title: true } })
         : Promise.resolve([]),
       // Sequencia: semanas com aula presente CONTADA (os mesmos CLASS_ATTENDANCE de que o bonus foi derivado).
       streakRows.length

@@ -54,6 +54,8 @@ export const STUDENT_CSV_HEADERS = [
   'Unidade',
   'Situação',
   'Data de ingresso',
+  'Apelido',
+  'Nome completo',
 ] as const;
 
 /**
@@ -222,6 +224,8 @@ export class StudentTransferService {
               unitId: r.unitId,
               personId: person.id,
               name: r.name,
+              nickname: r.nickname,
+              fullName: r.fullName,
               birthDate: r.birthDate,
               document: r.document,
               phone: r.phone,
@@ -299,6 +303,8 @@ export class StudentTransferService {
         s.unitId !== null ? (unitName.get(s.unitId) ?? '') : '',
         STUDENT_STATUS_LABEL_BR[s.status],
         s.joinedAt ? formatCivilDateBR(s.joinedAt) : '',
+        s.nickname ?? '',
+        s.fullName ?? '',
       ]),
     );
     return { csv, total };
