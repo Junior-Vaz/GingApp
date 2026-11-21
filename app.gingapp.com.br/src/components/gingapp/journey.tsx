@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { Award, Download, Loader2, Network, Route } from "lucide-react";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { errorMessage } from "@/lib/api";
@@ -258,7 +259,10 @@ export function JourneyPage() {
                     <div className="flex gap-3 items-center">
                       <Award className="text-primary" />
                       <div>
-                        <h3 className="font-semibold text-sm">{item.title}</h3>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="font-semibold text-sm">{item.title}</h3>
+                          {item.hasSigned && <Badge variant="secondary">Assinado</Badge>}
+                        </div>
                         <p className="text-xs text-muted-foreground mt-1">
                           {item.issuedAt ? fmt(dayOnly(item.issuedAt), "dd/MM/yyyy") : "—"}
                         </p>

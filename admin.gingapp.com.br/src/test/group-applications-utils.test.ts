@@ -258,4 +258,20 @@ describe('rótulos de auditoria', () => {
     expect(values).toContain('GROUP_APPLICATION_REJECT')
     expect(values).toContain('PLATFORM_FINANCE_EXPORT')
   })
+
+  it('as 6 ações de certificado da preparação em lote têm rótulo em português', () => {
+    const expected: Record<string, string> = {
+      CERTIFICATE_BULK_CREATE: 'Certificados criados em lote',
+      CERTIFICATE_RELEASE: 'Certificado liberado',
+      CERTIFICATE_UNRELEASE: 'Liberação do certificado retirada',
+      CERTIFICATE_SIGNED_UPLOAD: 'Certificado assinado enviado',
+      CERTIFICATE_SIGNED_DELETE: 'Certificado assinado removido',
+      CERTIFICATE_EXPORT: 'Certificados exportados (ZIP)',
+    }
+    const values = auditActionOptions().map((o) => o.value)
+    for (const [code, label] of Object.entries(expected)) {
+      expect(auditActionLabel(code), code).toBe(label)
+      expect(values, code).toContain(code)
+    }
+  })
 })

@@ -60,6 +60,10 @@ export interface Certificate {
   title: string;
   issuedAt: string | null;
   verificationCode: string;
+  /** Há arquivo assinado enviado pela equipe (o PDF baixado é o assinado). Vem de GET /certificates/me (contrato §5.1). */
+  hasSigned: boolean;
+  /** Tipo do arquivo assinado: 'pdf' | 'image'; null quando não há assinado. */
+  signedKind: "pdf" | "image" | null;
 }
 
 export interface Passport {

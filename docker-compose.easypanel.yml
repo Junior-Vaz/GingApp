@@ -203,6 +203,16 @@ services:
       TOURNAMENT_PHOTOS_PURGE: "${TOURNAMENT_PHOTOS_PURGE:-dry-run}"
       # dry-run NAO expira fotos (de menores inclusive): o dono decide ligar em producao. Reconciliacao diaria da anonimizacao (padrao true).
       TOURNAMENT_ANON_RECONCILE: "${TOURNAMENT_ANON_RECONCILE:-true}"
+      # Certificados em lote (docs/CONTRATO_CERTIFICADOS_PREPARACAO.md): arquivo ASSINADO PRIVADO no volume persistente (subpasta
+      # certificates-signed; nunca em UPLOADS_DIR), teto por arquivo e cota por grupo em MB e limites por usuario/min (envio do assinado
+      # e ZIP de certificados). O nginx do painel corta o corpo em 10m: mantenha CERT_SIGNED_MAX_MB <= 9 em producao.
+      CERTIFICATE_SIGNED_DIR: "${CERTIFICATE_SIGNED_DIR:-/app/private-uploads/certificates-signed}"
+      CERT_SIGNED_MAX_MB: "${CERT_SIGNED_MAX_MB:-10}"
+      CERT_SIGNED_QUOTA_MB: "${CERT_SIGNED_QUOTA_MB:-500}"
+      CERT_SIGNED_THROTTLE_LIMIT: "${CERT_SIGNED_THROTTLE_LIMIT:-20}"
+      CERT_EXPORT_THROTTLE_LIMIT: "${CERT_EXPORT_THROTTLE_LIMIT:-5}"
+      CERT_EXPORT_IP_THROTTLE_LIMIT: "${CERT_EXPORT_IP_THROTTLE_LIMIT:-60}"
+      CERT_SIGNED_IP_THROTTLE_LIMIT: "${CERT_SIGNED_IP_THROTTLE_LIMIT:-120}"
       # Feed do grupo (docs/EASYPANEL.md secao 27): fotos PRIVADAS dentro do volume persistente gingapp_private_uploads
       # (subpasta feed; nunca em UPLOADS_DIR, o boot falha se ficar la), servidas so por URL assinada (validade em horas).
       # Cotas diarias por usuario: posts e comentarios. FEED_MEDIA_CLEANUP=false desliga a limpeza (15 min + diaria).

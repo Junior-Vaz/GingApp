@@ -98,9 +98,15 @@ interface QrEl extends BaseEl {
 | Variável | Valor |
 |---|---|
 | `{aluno}` | nome do aluno |
+| `{apelido}` | apelido do aluno (ver `CONTRATO_CERTIFICADOS_PREPARACAO.md` §2) |
+| `{nomeCompleto}` | nome completo do aluno, senão o nome (preparação §2) |
 | `{grupo}` | nome do grupo |
 | `{titulo}` | título do certificado |
 | `{graduacao}` | nome do nível de graduação vinculado (vazio se não houver) |
+| `{cordaAtual}` | corda atual do aluno no momento da criação (preparação §2) |
+| `{proximaCorda}` | corda que o aluno vai receber (preparação §2) |
+| `{evento}` | título do evento vinculado (preparação §2) |
+| `{dataEvento}` | data do evento `dd/mm/aaaa` (preparação §2) |
 | `{data}` | data de emissão `dd/mm/aaaa` (data civil, `formatCivilDateBR`) |
 | `{dataExtenso}` | `12 de março de 2026` |
 | `{codigo}` | código de verificação |
@@ -113,7 +119,9 @@ nome real do grupo, título "Batizado e troca de corda", graduação "Corda Verd
 
 ## 4. Fontes (`FontKey`)
 
-SSOT nos dois lados: `helvetica | playfair | cinzel | lora | montserrat | greatvibes`.
+SSOT nos dois lados (lista final de 18 em `CONTRATO_CERTIFICADOS_PREPARACAO.md` §3, igual a esta tabela):
+`helvetica | playfair | cinzel | lora | montserrat | greatvibes | cormorant | ebgaramond | baskerville | merriweather |
+cinzeldecorative | pinyon | alexbrush | dancing | parisienne | poppins | oswald | bebas`.
 
 | Chave | Família | bold | italic |
 |---|---|---|---|
@@ -123,6 +131,18 @@ SSOT nos dois lados: `helvetica | playfair | cinzel | lora | montserrat | greatv
 | `lora` | Lora | sim | sim |
 | `montserrat` | Montserrat | sim | sim |
 | `greatvibes` | Great Vibes (manuscrita) | não | não |
+| `cormorant` | Cormorant Garamond | sim | sim |
+| `ebgaramond` | EB Garamond | sim | sim |
+| `baskerville` | Libre Baskerville | sim | sim |
+| `merriweather` | Merriweather | sim | sim |
+| `cinzeldecorative` | Cinzel Decorative | sim | não |
+| `pinyon` | Pinyon Script | não | não |
+| `alexbrush` | Alex Brush | não | não |
+| `dancing` | Dancing Script | sim | não |
+| `parisienne` | Parisienne | não | não |
+| `poppins` | Poppins | sim | sim |
+| `oswald` | Oswald | sim | não |
+| `bebas` | Bebas Neue | não | não |
 
 Todas livres (OFL). Backend: arquivos versionados em `backend/assets/fonts/` (copiados para `dist` e para a imagem Docker),
 carregados no pdfkit; fonte que falhar ao carregar cai em `helvetica` (nunca derruba o PDF). Painel: pacotes `@fontsource/*`
