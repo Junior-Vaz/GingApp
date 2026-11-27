@@ -342,10 +342,10 @@ describe('Chave e limites do arquivo assinado (unitário)', () => {
 });
 
 describe('CORS do ZIP (unitário)', () => {
-  it('main.ts expõe X-Certificates-Included, X-Certificates-Skipped e Content-Disposition (o painel lê no navegador)', () => {
+  it('main.ts expõe X-Certificates-Included, X-Certificates-Skipped, X-Roster-Total e Content-Disposition (o painel lê no navegador)', () => {
     const main = readFileSync(path.resolve(__dirname, '..', 'src', 'main.ts'), 'utf8');
     const exposed = /exposedHeaders:\s*\[([^\]]*)\]/.exec(main)?.[1] ?? '';
-    for (const header of ['X-Certificates-Included', 'X-Certificates-Skipped', 'Content-Disposition']) assert.ok(exposed.includes(`'${header}'`), header);
+    for (const header of ['X-Certificates-Included', 'X-Certificates-Skipped', 'X-Roster-Total', 'Content-Disposition']) assert.ok(exposed.includes(`'${header}'`), header);
     assert.ok(exposed.includes('TOTAL_COUNT_HEADER'), 'X-Total-Count continua exposto');
   });
 });

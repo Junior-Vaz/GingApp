@@ -52,6 +52,8 @@ export const AuditAction = {
   STUDENT_DELETE: 'STUDENT_DELETE',
   STUDENT_IMPORT: 'STUDENT_IMPORT',
   STUDENT_EXPORT: 'STUDENT_EXPORT',
+  // Relacao de alunos em PDF (docs/CONTRATO_RELACAO_ALUNOS_PDF.md): so contagem, filtros e campos, NUNCA nomes
+  STUDENT_ROSTER_PDF: 'STUDENT_ROSTER_PDF',
   REPORT_EXPORT: 'REPORT_EXPORT',
   // Financeiro
   FINANCE_PAY: 'FINANCE_PAY',

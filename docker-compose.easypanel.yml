@@ -213,6 +213,9 @@ services:
       CERT_EXPORT_THROTTLE_LIMIT: "${CERT_EXPORT_THROTTLE_LIMIT:-5}"
       CERT_EXPORT_IP_THROTTLE_LIMIT: "${CERT_EXPORT_IP_THROTTLE_LIMIT:-60}"
       CERT_SIGNED_IP_THROTTLE_LIMIT: "${CERT_SIGNED_IP_THROTTLE_LIMIT:-120}"
+      # Relacao de alunos em PDF (docs/CONTRATO_RELACAO_ALUNOS_PDF.md): PDFs por usuario/min e teto por IP/min.
+      STUDENT_ROSTER_THROTTLE_LIMIT: "${STUDENT_ROSTER_THROTTLE_LIMIT:-6}"
+      STUDENT_ROSTER_IP_THROTTLE_LIMIT: "${STUDENT_ROSTER_IP_THROTTLE_LIMIT:-60}"
       # Feed do grupo (docs/EASYPANEL.md secao 27): fotos PRIVADAS dentro do volume persistente gingapp_private_uploads
       # (subpasta feed; nunca em UPLOADS_DIR, o boot falha se ficar la), servidas so por URL assinada (validade em horas).
       # Cotas diarias por usuario: posts e comentarios. FEED_MEDIA_CLEANUP=false desliga a limpeza (15 min + diaria).

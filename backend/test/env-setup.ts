@@ -150,3 +150,7 @@ process.env.CERT_EXPORT_THROTTLE_LIMIT = '1000';
 process.env.CERT_SIGNED_THROTTLE_LIMIT = '1000';
 process.env.CERT_EXPORT_IP_THROTTLE_LIMIT = '100000';
 process.env.CERT_SIGNED_IP_THROTTLE_LIMIT = '100000';
+// Relacao de alunos em PDF (docs/CONTRATO_RELACAO_ALUNOS_PDF.md): 6/min por usuario em producao; altos nos e2e (student-roster.e2e-spec.ts prova o
+// 429 rebaixando o limite, lido a cada pedido).
+process.env.STUDENT_ROSTER_THROTTLE_LIMIT = '1000';
+process.env.STUDENT_ROSTER_IP_THROTTLE_LIMIT = '100000';

@@ -28,7 +28,8 @@ async function bootstrap(): Promise<void> {
   app.enableCors({
     origin: parseCorsOrigins(process.env.CORS_ORIGINS),
     // ZIP de certificados: o painel le a contagem (incluidos/ignorados) e o nome do arquivo sugerido.
-    exposedHeaders: [TOTAL_COUNT_HEADER, REQUEST_ID_HEADER, 'X-Certificates-Included', 'X-Certificates-Skipped', 'Content-Disposition'],
+    // Relacao de alunos em PDF: o painel le o total de alunos (X-Roster-Total) e o nome do arquivo sugerido (Content-Disposition).
+    exposedHeaders: [TOTAL_COUNT_HEADER, REQUEST_ID_HEADER, 'X-Certificates-Included', 'X-Certificates-Skipped', 'X-Roster-Total', 'Content-Disposition'],
   });
   app.useGlobalPipes(
     new ValidationPipe({

@@ -56,7 +56,7 @@ export interface CertificateRenderOptions {
 const logger = new Logger('CertificatePdf');
 
 /** Imagem de upload lida para o PDF: teto por arquivo (os uploads são reprocessados para <= 1600 px; isto é só defesa). */
-const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Fontes (contrato secao 4): arquivos OFL em backend/assets/fonts (subset latin do @fontsource, .woff lido pelo fontkit)
@@ -162,7 +162,7 @@ function variantOf(bold: boolean, italic: boolean): Variant {
  * Seleciona a fonte do elemento no documento. Flag que a fonte não tem é ignorada; fonte que falhar ao carregar (arquivo
  * ausente, formato inválido) cai na Helvetica — nunca derruba o PDF.
  */
-class FontSelector {
+export class FontSelector {
   private readonly registered = new Set<string>();
   private readonly failed = new Set<string>();
   private warned = false;
@@ -207,10 +207,10 @@ class FontSelector {
 // Imagens (contrato secao 6): só referência de upload; ausente/ilegível = elemento pulado
 // ---------------------------------------------------------------------------------------------------------------
 
-type SharpModule = typeof import('sharp');
+export type SharpModule = typeof import('sharp');
 let sharpCache: SharpModule | null | undefined;
 
-function loadSharp(): SharpModule | null {
+export function loadSharp(): SharpModule | null {
   if (sharpCache !== undefined) return sharpCache;
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports

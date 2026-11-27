@@ -2,7 +2,6 @@ import {
   Body,
   Controller,
   Delete,
-  ExecutionContext,
   Get,
   HttpCode,
   HttpStatus,
@@ -27,6 +26,7 @@ import { CurrentOrganization } from '../../../shared/decorators/current-organiza
 import { CurrentUser } from '../../../shared/decorators/current-user.decorator';
 import { CanAccess } from '../../../shared/decorators/can-access.decorator';
 import { RequireFeature } from '../../../shared/decorators/require-feature.decorator';
+import { perUserOrIp } from '../../../shared/guards/throttle-limits';
 import { UserThrottlerGuard } from '../../../shared/guards/user-throttler.guard';
 import { AuthenticatedUser } from '../../../shared/interfaces/jwt-payload.interface';
 import { CertificatesService, CertificateFile } from './certificates.service';
@@ -41,24 +41,6 @@ import { ExportCertificatesQueryDto } from './dto/export-certificates-query.dto'
 import { PrepareCandidatesQueryDto } from './dto/prepare-candidates-query.dto';
 import { ReleaseCertificatesDto } from './dto/release-certificates.dto';
 import { UpdateCertificateDto } from './dto/update-certificate.dto';
-
-/** Limite lido a cada pedido (os e2e trocam a env). */
-const envNumber = (name: string, fallback: number): number => {
-  const n = Number(process.env[name]);
-  return Number.isFinite(n) && n > 0 ? n : fallback;
-};
-
-/**
- * Limite por USUÁRIO (UserThrottlerGuard, depois do login) e um teto mais alto por IP no guard global (antes do login: a equipe atrás do
- * mesmo Wi-Fi não se bloqueia). `ctx.user` só existe no guard por usuário.
- */
-const perUserOrIp = (userEnv: string, userDefault: number, ipEnv: string, ipDefault: number) => ({
-  default: {
-    ttl: 60_000,
-    limit: (ctx: ExecutionContext): number =>
-      ctx.switchToHttp().getRequest<{ user?: unknown }>().user ? envNumber(userEnv, userDefault) : envNumber(ipEnv, ipDefault),
-  },
-});
 
 /** ZIP de certificados (gera dezenas de PDFs): 5/min por usuário (CERT_EXPORT_THROTTLE_LIMIT) e 60/min por IP (CERT_EXPORT_IP_THROTTLE_LIMIT). */
 const EXPORT_THROTTLE = perUserOrIp('CERT_EXPORT_THROTTLE_LIMIT', 5, 'CERT_EXPORT_IP_THROTTLE_LIMIT', 60);
