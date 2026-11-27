@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import request from 'supertest';
 import { GRADUATION_TEMPLATES } from '../src/interface/http/graduations/graduation-templates';
+import { MAX_LEVELS_PER_SYSTEM } from '../src/interface/http/graduations/rope';
 import { ALUNO_EMAIL, createSecondOrg, loginAs, MESTRE_EMAIL, SecondOrg } from './utils/list-helpers';
 import { createTestApp } from './utils/test-app';
 
@@ -271,11 +272,11 @@ describe('Graduations: cordas multicoloridas, duplicar, reordenar e modelos (e2e
     });
   });
 
-  describe('limite de níveis por sistema (30)', () => {
-    it('create e duplicate recusam o 31º nível (400)', async () => {
+  describe(`limite de níveis por sistema (${MAX_LEVELS_PER_SYSTEM})`, () => {
+    it('create e duplicate recusam o nível acima do limite (400)', async () => {
       const full = await prisma.graduationSystem.create({ data: { organizationId: orgId, name: `${tag} cheio` } });
       await prisma.graduationLevel.createMany({
-        data: Array.from({ length: 30 }, (_, i) => ({
+        data: Array.from({ length: MAX_LEVELS_PER_SYSTEM }, (_, i) => ({
           organizationId: orgId,
           graduationSystemId: full.id,
           name: `${tag} cheio ${i + 1}`,
@@ -284,10 +285,10 @@ describe('Graduations: cordas multicoloridas, duplicar, reordenar e modelos (e2e
           colors: ['#222222'],
         })),
       });
-      await api().post(`/api/graduations/systems/${full.id}/levels`).set(auth(mestreToken)).send({ name: `${tag} 31`, order: 31, color: '#222222' }).expect(400);
+      await api().post(`/api/graduations/systems/${full.id}/levels`).set(auth(mestreToken)).send({ name: `${tag} extra`, order: MAX_LEVELS_PER_SYSTEM + 1, color: '#222222' }).expect(400);
       const first = await prisma.graduationLevel.findFirstOrThrow({ where: { graduationSystemId: full.id } });
       await api().post(`/api/graduations/levels/${first.id}/duplicate`).set(auth(mestreToken)).expect(400);
-      assert.equal(await prisma.graduationLevel.count({ where: { graduationSystemId: full.id } }), 30);
+      assert.equal(await prisma.graduationLevel.count({ where: { graduationSystemId: full.id } }), MAX_LEVELS_PER_SYSTEM);
     });
   });
 

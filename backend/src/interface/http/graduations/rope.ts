@@ -10,7 +10,7 @@ import { RopeStyle } from '@prisma/client';
  */
 
 /** Anti-fraude/abuso: máximo de níveis por sistema de graduação. */
-export const MAX_LEVELS_PER_SYSTEM = 30;
+export const MAX_LEVELS_PER_SYSTEM = 100;
 /** Cor usada quando nenhuma é informada (ou o dado legado não tem cor válida). */
 export const DEFAULT_ROPE_COLOR = '#9CA3AF';
 export const MAX_ROPE_COLORS = 3;
