@@ -40,6 +40,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   STUDENT_DELETE: 'Aluno excluído',
   STUDENT_IMPORT: 'Alunos importados',
   STUDENT_EXPORT: 'Alunos exportados',
+  STUDENT_ROSTER_PDF: 'Relação de alunos impressa em PDF',
   REPORT_EXPORT: 'Relatório exportado',
   FINANCE_PAY: 'Baixa financeira',
   FINANCE_REFUND: 'Estorno financeiro',

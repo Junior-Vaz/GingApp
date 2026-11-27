@@ -259,6 +259,11 @@ describe('rótulos de auditoria', () => {
     expect(values).toContain('PLATFORM_FINANCE_EXPORT')
   })
 
+  it('a relação de alunos em PDF tem rótulo em português e entra no filtro', () => {
+    expect(auditActionLabel('STUDENT_ROSTER_PDF')).toBe('Relação de alunos impressa em PDF')
+    expect(auditActionOptions().map((o) => o.value)).toContain('STUDENT_ROSTER_PDF')
+  })
+
   it('as 6 ações de certificado da preparação em lote têm rótulo em português', () => {
     const expected: Record<string, string> = {
       CERTIFICATE_BULK_CREATE: 'Certificados criados em lote',

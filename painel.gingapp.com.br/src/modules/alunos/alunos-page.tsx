@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { ArrowUpCircle, IdCard, KeyRound, LayoutGrid, Pencil, Plus, Table2, Upload, UserX, Users } from "lucide-react";
+import { ArrowUpCircle, IdCard, KeyRound, LayoutGrid, Pencil, Plus, Printer, Table2, Upload, UserX, Users } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/painel/confirm-dialog";
 import { DataTable, type Column } from "@/components/painel/data-table";
@@ -24,7 +24,7 @@ import { useListParams } from "@/lib/list-params";
 import { canPromote, topRank } from "@/lib/staff-roles";
 import { useCan, useSessionUser } from "@/lib/session";
 import { dayOnly, fmt, formatCurrency } from "@/lib/format";
-import { useUnitNames } from "@/lib/unit-lookup";
+import { useUnitById, useUnitNames } from "@/lib/unit-lookup";
 import {
   billingChanged,
   billingPayload,
@@ -45,6 +45,7 @@ import { NativeSelect } from "./native-select";
 import { NomeFields } from "./nome-fields";
 import { NovoAlunoSheet, type CreateMode, type CreatedCredentials, type NovoAlunoHandle } from "./novo-aluno-sheet";
 import { ResponsaveisDialog } from "./responsaveis-dialog";
+import { RosterPdfDialog } from "./roster-pdf-dialog";
 import { useStudentsView, type StudentsView } from "./students-view";
 import {
   STUDENT_STATUS_LABEL,
@@ -132,6 +133,8 @@ export function AlunosPage() {
   const [guardiansOf, setGuardiansOf] = useState<Student | null>(null);
   const [fichaOf, setFichaOf] = useState<Student | null>(null);
   const [importing, setImporting] = useState(false);
+  // "Imprimir PDF": relação de alunos (retrato) com os filtros atuais da tela.
+  const [rosterOpen, setRosterOpen] = useState(false);
   // "Promover a…" (cargos acumuláveis): só o Mestre concede; age na matrícula de aluno.
   const [promoting, setPromoting] = useState<PromoteTarget | null>(null);
   // 409 do cadastro (já no grupo / em outro grupo / possível duplicado) + os valores do formulário que o originaram.
@@ -151,6 +154,8 @@ export function AlunosPage() {
   // Nomes só das unidades desta página (GET /units/:id por id distinto): não depende de lista com teto.
   const nameOfUnit = useUnitNames((list.items ?? []).map((s) => s.unitId));
   const unitName = (id: number | null) => (id === null ? "—" : nameOfUnit(id, `Unidade #${id}`));
+  // Nome da unidade do filtro atual, só para o resumo do diálogo "Imprimir PDF" (mesmo cache do seletor de unidade).
+  const rosterUnit = useUnitById(lp.filters.unitId ? Number(lp.filters.unitId) : null, rosterOpen);
 
   // Valor/dia de vencimento só das linhas desta página (GET /finance/billing?studentIds=...).
   const billings = useStudentBillings((list.items ?? []).map((s) => s.id), canViewFinance);
@@ -376,6 +381,9 @@ export function AlunosPage() {
               filename="alunos"
               params={{ status: lp.filters.status, unitId: lp.filters.unitId, q: lp.query.trim() }}
             />
+            <Button type="button" variant="outline" onClick={() => setRosterOpen(true)}>
+              <Printer /> Imprimir PDF
+            </Button>
             {canCreate && (
               <Button onClick={() => setEditing("new")}>
                 <Plus /> Novo aluno
@@ -670,6 +678,17 @@ export function AlunosPage() {
       <AcessoAlunoDialog student={accessOf} onClose={() => setAccessOf(null)} />
       <ResponsaveisDialog student={guardiansOf} onClose={() => setGuardiansOf(null)} />
       <FichaAlunoDialog student={fichaOf} onClose={() => setFichaOf(null)} />
+      <RosterPdfDialog
+        open={rosterOpen}
+        onOpenChange={setRosterOpen}
+        total={list.total}
+        counting={list.isFetching}
+        filters={{ status: lp.filters.status, unitId: lp.filters.unitId, groupRoleId: lp.filters.groupRoleId, q: lp.query }}
+        names={{
+          unitName: rosterUnit.data?.name,
+          roleName: (groupRolesQuery.data ?? []).find((role) => String(role.id) === lp.filters.groupRoleId)?.name,
+        }}
+      />
       <PromoverDialog target={promoting} onClose={() => setPromoting(null)} />
       <AlunoConflitoDialog
         conflict={conflict?.conflict ?? null}

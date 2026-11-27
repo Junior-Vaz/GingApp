@@ -126,6 +126,13 @@ describe("rótulos de auditoria do 2FA", () => {
   });
 });
 
+describe("rótulo de auditoria da relação de alunos em PDF", () => {
+  it("traduz STUDENT_ROSTER_PDF e o inclui no filtro de ação", () => {
+    expect(actionLabel("STUDENT_ROSTER_PDF")).toBe("Relação de alunos impressa em PDF");
+    expect(ACTION_OPTIONS.some((option) => option.value === "STUDENT_ROSTER_PDF")).toBe(true);
+  });
+});
+
 describe("rótulos de auditoria dos certificados em lote", () => {
   it("traduz as 6 ações novas e as inclui no filtro de ação", () => {
     const expected: Record<string, string> = {
