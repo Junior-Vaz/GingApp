@@ -29,6 +29,7 @@ import { useSessionUser } from "@/lib/session";
 import { useFeedSettings } from "@/lib/feed";
 import { useMyIdentity, useMyStudent, useMyUnit, usePassport, usePendingTransferCount, useUnreadCount } from "@/lib/queries";
 import { Avatar } from "./avatar";
+import { ChatFab } from "./chat/chat-fab";
 import { QuickPostFab } from "./feed/quick-post-fab";
 import { InstallHelp } from "./onboarding/install-guide";
 
@@ -224,6 +225,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
       </div>
       <QuickPostFab />
+      <ChatFab />
       <nav className="bottom-nav" aria-label="Navegação inferior">
         {bottomNav.map((item) => (
           <Link key={item.to} to={item.to} className={pathname === item.to ? "active" : ""}>

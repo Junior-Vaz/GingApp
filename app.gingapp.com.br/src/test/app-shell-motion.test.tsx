@@ -30,6 +30,7 @@ vi.mock("@/lib/queries", () => ({
 }));
 vi.mock("@/components/gingapp/avatar", () => ({ Avatar: () => <span /> }));
 vi.mock("@/components/gingapp/feed/quick-post-fab", () => ({ QuickPostFab: () => null }));
+vi.mock("@/components/gingapp/chat/chat-fab", () => ({ ChatFab: () => null }));
 vi.mock("@/components/gingapp/onboarding/install-guide", () => ({ InstallHelp: () => null }));
 
 const { AppShell } = await import("@/components/gingapp/app-shell");
