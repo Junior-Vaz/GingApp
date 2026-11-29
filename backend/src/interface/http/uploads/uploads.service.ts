@@ -36,6 +36,13 @@ export function platformUploadMaxBytes(env: NodeJS.ProcessEnv = process.env): nu
   return Math.floor((Number.isFinite(kb) && kb > 0 ? kb : 250) * 1024);
 }
 
+/** Lado maior da figurinha do chat (px) e peso final maximo (CHAT_STICKER_MAX_KB, padrao 150 KB; lido a cada envio). */
+export const CHAT_STICKER_MAX_DIMENSION = 512;
+export function chatStickerMaxBytes(env: NodeJS.ProcessEnv = process.env): number {
+  const kb = Number(env.CHAT_STICKER_MAX_KB);
+  return Math.floor((Number.isFinite(kb) && kb > 0 ? kb : 150) * 1024);
+}
+
 export interface UploadedImageFile {
   buffer: Buffer;
   size: number;
@@ -111,9 +118,24 @@ export class UploadsService {
     return this.store(file, { organizationId, userId, maxFinalBytes: platformUploadMaxBytes(), auditScope: 'group-sponsor' });
   }
 
+  /**
+   * Figurinha do GRUPO do chat (POST /chat/stickers, so o Mestre; docs/CONTRATO_CHAT.md secao 4.5): dono = grupo do token (conta na cota
+   * do grupo) e o mesmo reprocessamento (assinatura, sharp, sem EXIF) com lado maior <= 512 px e peso final <= 150 KB
+   * (CHAT_STICKER_MAX_KB; nada cabe = 413, nada e gravado).
+   */
+  async saveChatSticker(file: UploadedImageFile | undefined, organizationId: number, userId: number): Promise<UploadResult> {
+    return this.store(file, {
+      organizationId,
+      userId,
+      maxFinalBytes: chatStickerMaxBytes(),
+      maxDimension: CHAT_STICKER_MAX_DIMENSION,
+      auditScope: 'chat-sticker',
+    });
+  }
+
   private async store(
     file: UploadedImageFile | undefined,
-    owner: { organizationId: number | null; userId: number; maxFinalBytes: number | null; auditScope?: string },
+    owner: { organizationId: number | null; userId: number; maxFinalBytes: number | null; maxDimension?: number; auditScope?: string },
   ): Promise<UploadResult> {
     const { organizationId, userId, maxFinalBytes } = owner;
     if (!file || !file.buffer || file.size === 0) {
@@ -137,7 +159,9 @@ export class UploadsService {
     const sharp = loadSharp(this.logger);
     if (sharp) {
       // Grupo: 1 passada (a de sempre). Plataforma (maxFinalBytes): passadas cada vez menores ate caber no peso final.
-      const passes = maxFinalBytes === null ? [REPROCESS_PASSES[0]] : REPROCESS_PASSES;
+      const basePasses = maxFinalBytes === null ? [REPROCESS_PASSES[0]] : REPROCESS_PASSES;
+      // Lado maximo proprio (figurinha do chat: 512 px): nenhuma passada passa dele.
+      const passes = owner.maxDimension === undefined ? basePasses : basePasses.map((p) => ({ ...p, dimension: Math.min(p.dimension, owner.maxDimension as number) }));
       for (const pass of passes) {
         try {
           // rotate(): aplica a orientacao EXIF antes de o metadado ser descartado. webp() sem withMetadata()

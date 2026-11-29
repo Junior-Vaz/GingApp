@@ -15,6 +15,7 @@ import { deleteFeedFiles } from '../feed/feed-media-storage';
 import { CompetitorAnonymizer } from '../../../shared/privacy/competitor-anonymizer';
 import { UploadReaper } from '../../../shared/uploads/upload-reaper.service';
 import { anonymizeFeedForUser, FeedAnonymizationResult } from '../feed/feed-purge';
+import { anonymizeChatForUser, ChatAnonymizationResult } from '../chat/chat-purge';
 import { normalizeEmail } from '../../../shared/security/password-policy';
 import { OPEN_DELETION_STATUSES } from './deletion-request-status';
 
@@ -95,7 +96,9 @@ export class AnonymizationService {
     const released: ReleasedByAnonymization = { photos: [], studentIds: [], signedKeys: [] };
     // Feed do grupo: posts/comentarios do titular perdem autor e texto; as fotos saem do disco depois do commit.
     const feed: FeedAnonymizationResult = { posts: 0, comments: 0, reactions: 0, media: 0, storageKeys: [] };
-    const result = await this.prisma.$transaction((tx) => this.run(tx, request.id, user.id, passwordHash, now, registrations, feed, released), {
+    // Chat do grupo: mensagens (e reacoes), silencio e "lido ate aqui" do titular saem; denuncias perdem o texto/denunciante (docs/CONTRATO_CHAT.md 7).
+    const chat: ChatAnonymizationResult = { messages: 0, reactions: 0, mutes: 0, reportsAnonymized: 0 };
+    const result = await this.prisma.$transaction((tx) => this.run(tx, request.id, user.id, passwordHash, now, registrations, feed, released, chat), {
       timeout: 60_000,
       maxWait: 10_000,
     });
@@ -129,6 +132,9 @@ export class AnonymizationService {
         feedPostsAnonymized: feed.posts,
         feedCommentsAnonymized: feed.comments,
         feedMediaDeleted: feed.media,
+        chatMessagesDeleted: chat.messages,
+        chatReactionsDeleted: chat.reactions,
+        chatReportsAnonymized: chat.reportsAnonymized,
         certificateSignedFilesDeleted: signedDeleted,
         uploadsDeleted: photosReaped.deleted,
         uploadsKept: photosReaped.kept,
@@ -166,6 +172,7 @@ export class AnonymizationService {
     registrations: { count: number; storageKeys: string[]; eventParticipantIds: number[] } = { count: 0, storageKeys: [], eventParticipantIds: [] },
     feed?: FeedAnonymizationResult,
     released: ReleasedByAnonymization = { photos: [], studentIds: [], signedKeys: [] },
+    chat?: ChatAnonymizationResult,
   ): Promise<AnonymizationResult> {
     // Fichas do login e as mescladas nelas (cadeia).
     const personIds = new Set<number>((await tx.person.findMany({ where: { userId }, select: { id: true } })).map((p) => p.id));
@@ -218,6 +225,9 @@ export class AnonymizationService {
     // Feed (contrato secao 4, LGPD): antes de soltar o vinculo Person.userId (os posts tambem casam pela ficha).
     const feedResult = await anonymizeFeedForUser(tx, userId, ids, now);
     if (feed) Object.assign(feed, feedResult);
+    // Chat do grupo (contrato do chat, secao 7): antes de inativar os vinculos.
+    const chatResult = await anonymizeChatForUser(tx, userId, now);
+    if (chat) Object.assign(chat, chatResult);
 
     for (const personId of ids) {
       await tx.person.update({

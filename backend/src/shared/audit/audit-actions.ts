@@ -298,6 +298,19 @@ export const AuditAction = {
   TOURNAMENT_MATCH_RESULT: 'TOURNAMENT_MATCH_RESULT',
   TOURNAMENT_MATCH_UNDO: 'TOURNAMENT_MATCH_UNDO',
   TOURNAMENT_MATCH_UPDATE: 'TOURNAMENT_MATCH_UPDATE',
+  // Chat do grupo (docs/CONTRATO_CHAT.md 5). NUNCA o texto da mensagem, a nota da denuncia nem nome no meta (so ids, status, motivo,
+  // minutos e contagens). Denunciar grava userId/ip nulos (o denunciante nao aparece nem na trilha). CHAT_PURGE (retencao de 90 dias)
+  // grava so contagens, sem usuario.
+  CHAT_SETTINGS_UPDATE: 'CHAT_SETTINGS_UPDATE',
+  CHAT_MESSAGE_HIDE: 'CHAT_MESSAGE_HIDE',
+  CHAT_MESSAGE_RESTORE: 'CHAT_MESSAGE_RESTORE',
+  CHAT_MESSAGE_REPORT: 'CHAT_MESSAGE_REPORT',
+  CHAT_REPORT_RESOLVE: 'CHAT_REPORT_RESOLVE',
+  CHAT_USER_MUTE: 'CHAT_USER_MUTE',
+  CHAT_USER_UNMUTE: 'CHAT_USER_UNMUTE',
+  CHAT_STICKER_CREATE: 'CHAT_STICKER_CREATE',
+  CHAT_STICKER_DELETE: 'CHAT_STICKER_DELETE',
+  CHAT_PURGE: 'CHAT_PURGE',
 } as const;
 
 export type AuditActionCode = (typeof AuditAction)[keyof typeof AuditAction];
@@ -359,4 +372,9 @@ export const AuditEntity = {
   TOURNAMENT_CATEGORY: 'tournament_category',
   TOURNAMENT_COMPETITOR: 'tournament_competitor',
   TOURNAMENT_MATCH: 'tournament_match',
+  CHAT_MESSAGE: 'chat_message',
+  CHAT_REPORT: 'chat_report',
+  CHAT_MUTE: 'chat_mute',
+  CHAT_STICKER: 'chat_sticker',
+  CHAT_SETTINGS: 'chat_settings',
 } as const;

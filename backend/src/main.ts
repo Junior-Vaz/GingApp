@@ -29,7 +29,8 @@ async function bootstrap(): Promise<void> {
     origin: parseCorsOrigins(process.env.CORS_ORIGINS),
     // ZIP de certificados: o painel le a contagem (incluidos/ignorados) e o nome do arquivo sugerido.
     // Relacao de alunos em PDF: o painel le o total de alunos (X-Roster-Total) e o nome do arquivo sugerido (Content-Disposition).
-    exposedHeaders: [TOTAL_COUNT_HEADER, REQUEST_ID_HEADER, 'X-Certificates-Included', 'X-Certificates-Skipped', 'X-Roster-Total', 'Content-Disposition'],
+    // Chat: o app guarda a ETag da janela ao vivo (GET /chat/messages) e a reenvia em If-None-Match (304 quando nada mudou).
+    exposedHeaders: [TOTAL_COUNT_HEADER, REQUEST_ID_HEADER, 'X-Certificates-Included', 'X-Certificates-Skipped', 'X-Roster-Total', 'Content-Disposition', 'ETag'],
   });
   app.useGlobalPipes(
     new ValidationPipe({

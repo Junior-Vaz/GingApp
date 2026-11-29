@@ -154,3 +154,12 @@ process.env.CERT_SIGNED_IP_THROTTLE_LIMIT = '100000';
 // 429 rebaixando o limite, lido a cada pedido).
 process.env.STUDENT_ROSTER_THROTTLE_LIMIT = '1000';
 process.env.STUDENT_ROSTER_IP_THROTTLE_LIMIT = '100000';
+// Chat do grupo (docs/CONTRATO_CHAT.md): sem a retencao agendada (03:40) nos testes (chat.e2e-spec.ts chama ChatPurgeCronService.run direto, ligando a env por
+// conta propria) e tetos de escrita/leitura altos (o spec prova os 429 rebaixando o limite por usuario, lido a cada pedido).
+process.env.CHAT_PURGE = 'false';
+process.env.CHAT_WRITE_THROTTLE_LIMIT = '5000';
+process.env.CHAT_WRITE_IP_THROTTLE_LIMIT = '100000';
+process.env.CHAT_READ_THROTTLE_LIMIT = '5000';
+process.env.CHAT_UNREAD_THROTTLE_LIMIT = '5000';
+process.env.CHAT_UPLOAD_THROTTLE_LIMIT = '1000';
+process.env.CHAT_UPLOAD_IP_THROTTLE_LIMIT = '100000';

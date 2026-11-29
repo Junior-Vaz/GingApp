@@ -80,6 +80,13 @@ const MEMBER_ALLOWLIST = new Map<string, string>([
   ['/api/feed/stories', 'Feed: stories VIGENTES (expiram em 24 h) do PRÓPRIO grupo dentro da visibilidade do usuário (GROUP; UNIT/CLASS só de unidade/turma a que ele pertence) + os pendentes DELE; autor só nome/apelido/foto/cargo da equipe (nunca contato, nascimento ou idade); foto por URL assinada'],
   ['/api/feed/settings', 'Feed: configuração do PRÓPRIO grupo (ligado, modo, comentários) e se o post DELE vai para aprovação; sem palavras bloqueadas'],
   ['/api/feed/posts/:id/comments', 'Feed: comentários de um post VISÍVEL ao usuário (fora do alcance/outro grupo = 404 igual ao inexistente); autor só nome/apelido/foto'],
+  // Chat do grupo (docs/CONTRATO_CHAT.md): canal geral do PRÓPRIO grupo (organizationId SEMPRE do token). Autor = só apelido (ou 1º nome), foto e rótulo do
+  // papel (nunca sobrenome, e-mail, telefone, nascimento ou documento); `clientMsgId` só do próprio autor; ocultas/apagadas chegam sem texto. As rotas da
+  // moderação (/api/chat/moderation/reports, /api/chat/moderation/messages, /api/chat/mutes) são do MESTRE/PROFESSOR/INSTRUTOR: ALUNO/RESPONSAVEL = 403.
+  ['/api/chat/settings', 'Chat: configuração do PRÓPRIO grupo (ligado, intervalo entre mensagens) e as permissões DO usuário (ler/escrever/moderar, silêncio dele); nada de terceiros'],
+  ['/api/chat/messages', 'Chat: janela das mensagens do PRÓPRIO grupo (o canal geral é do grupo todo); autor só apelido/1º nome, foto e papel (nunca sobrenome, contato, nascimento ou documento); ocultas/apagadas sem texto; outro grupo nunca aparece'],
+  ['/api/chat/unread', 'Chat: contador de não lidas DO PRÓPRIO usuário no PRÓPRIO grupo (só números)'],
+  ['/api/chat/stickers', 'Chat: figurinhas ATIVAS do PRÓPRIO grupo (rótulo e imagem do grupo); sem dado de pessoa'],
   ['/api/notifications', 'notificações do próprio usuário'],
   ['/api/notifications/unread-count', 'contador do próprio usuário'],
   ['/api/platform-announcements/mine', 'avisos da plataforma para a própria organização'],

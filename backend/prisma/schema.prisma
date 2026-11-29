@@ -222,6 +222,11 @@ model User {
   feedReportsMade              FeedReport[]           @relation("FeedReportReporter")
   feedReportsResolved          FeedReport[]           @relation("FeedReportResolver")
   feedStoryViews               FeedStoryView[]        @relation("FeedStoryViewUser")
+  chatMessages                 ChatMessage[]          @relation("ChatMessageAuthor")
+  chatReactions                ChatReaction[]         @relation("ChatReactionUser")
+  chatMutes                    ChatMute[]             @relation("ChatMuteUser")
+  chatReadStates               ChatReadState[]        @relation("ChatReadStateUser")
+  chatReportsMade              ChatReport[]           @relation("ChatReportReporter")
 
   @@index([userType])
 }
@@ -444,6 +449,10 @@ model Organization {
   feedBlockedWords             String[]         @default([])
   /// Opcao do MESTRE: menor de 18 anos publica direto (sem a aprovacao obrigatoria de menor). Padrao false.
   feedMinorsPostDirectly       Boolean          @default(false)
+  /// Chat do grupo (docs/CONTRATO_CHAT.md §1): canal geral, LIGADO por padrao (inclusive para menores). O MESTRE liga/desliga e
+  /// ajusta o intervalo minimo entre mensagens (0..60 s; CHECK na migration) em PUT /chat/settings.
+  chatEnabled                  Boolean          @default(true)
+  chatSlowModeSeconds          Int              @default(2)
   /// Patrocinadores do GRUPO (docs/CONTRATO_PATROCINADORES_GRUPO.md §1): bloqueio do patrocinio local pela PLATAFORMA
   /// (campanhas do grupo param de ser servidas; o Mestre nao ativa/retoma) e o aceite do termo de responsabilidade do
   /// Mestre (versao aceita, quando e por quem). Versao vigente = SPONSOR_TERMS_VERSION no codigo.
@@ -462,6 +471,11 @@ model Organization {
   feedMedia               FeedPostMedia[]
   feedComments            FeedComment[]
   feedReports             FeedReport[]
+  chatMessages            ChatMessage[]
+  chatMutes               ChatMute[]
+  chatReadStates          ChatReadState[]
+  chatReports             ChatReport[]
+  chatStickers            ChatSticker[]
   studentBillings         StudentBilling[]
   users                   OrganizationUser[]
   units                   Unit[]
@@ -2062,6 +2076,155 @@ model FeedActivityNotice {
 
   @@unique([postId, authorUserId])
   @@index([windowStartedAt])
+}
+
+/// --- Chat do grupo (docs/CONTRATO_CHAT.md §1): canal geral unico por grupo ---
+enum ChatMessageType {
+  TEXT
+  STICKER
+}
+
+/// HIDDEN = moderacao (texto guardado ate o purge, para auditoria); DELETED = o proprio autor (body apagado).
+enum ChatMessageStatus {
+  PUBLISHED
+  HIDDEN
+  DELETED
+}
+
+enum ChatReportReason {
+  OFENSIVO
+  IMPROPRIO
+  SPAM
+  CONTATO
+  OUTRO
+}
+
+enum ChatReportStatus {
+  OPEN
+  DISMISSED
+  ACTIONED
+}
+
+/// Mensagem do canal geral. `updatedAt` sobe em reacao/ocultacao/exclusao (a ETag do polling usa o maior updatedAt do grupo).
+/// `hiddenById` sem FK (so referencia para a hierarquia da moderacao). Apagada em cascata com o grupo/usuario.
+model ChatMessage {
+  id             Int               @id @default(autoincrement())
+  organizationId Int
+  authorUserId   Int
+  /// uuid gerado pelo app: dedupe de reenvio; unico por (autor, clientMsgId).
+  clientMsgId    String?           @db.VarChar(40)
+  type           ChatMessageType
+  /// TEXT; NULL quando DELETED.
+  body           String?           @db.VarChar(500)
+  /// STICKER: "builtin:<chave>" ou "custom:<id>".
+  stickerRef     String?           @db.VarChar(80)
+  status         ChatMessageStatus @default(PUBLISHED)
+  hiddenById     Int?
+  /// 'MODERATOR' | 'REPORTS'.
+  hiddenReason   String?           @db.VarChar(40)
+  /// EVIDENCIA (decisao do dono): quando o AUTOR apaga a propria mensagem (DELETED), `body`/`stickerRef` ficam NULL (nada vaza para ninguem) e o conteudo
+  /// fica aqui, so para moderadores (historico recente e fila de denuncias), ate o purge junto da mensagem (90 dias). Nunca sai por rota de aluno nem na exportacao.
+  evidenceBody    String?          @db.VarChar(500)
+  evidenceSticker String?          @db.VarChar(80)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  author       User           @relation("ChatMessageAuthor", fields: [authorUserId], references: [id], onDelete: Cascade)
+  reactions    ChatReaction[]
+  reports      ChatReport[]
+
+  @@unique([authorUserId, clientMsgId])
+  @@index([organizationId, id])
+  @@index([organizationId, updatedAt])
+  @@index([organizationId, createdAt])
+}
+
+model ChatReaction {
+  messageId Int
+  userId    Int
+  emoji     String   @db.VarChar(16)
+  createdAt DateTime @default(now())
+
+  message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User        @relation("ChatReactionUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId, emoji])
+  @@index([userId])
+}
+
+/// Silenciado: le, nao escreve. `until` NULL = ate um moderador desfazer; vencido vale como inexistente.
+model ChatMute {
+  organizationId Int
+  userId         Int
+  /// Quem silenciou (sem FK: so referencia).
+  mutedById      Int
+  reason         String?  @db.VarChar(120)
+  until          DateTime?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation("ChatMuteUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, userId])
+  @@index([userId])
+}
+
+model ChatReadState {
+  organizationId Int
+  userId         Int
+  lastReadId     Int      @default(0)
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation("ChatReadStateUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, userId])
+  @@index([userId])
+}
+
+/// Denuncia de mensagem. Sobrevive ao purge das mensagens (snapshot do texto/figurinha no momento da denuncia).
+/// O denunciante NUNCA aparece para a equipe; `reporterUserId` vira NULL se ele for anonimizado/apagado.
+model ChatReport {
+  id              Int              @id @default(autoincrement())
+  organizationId  Int
+  /// SetNull quando a mensagem e purgada.
+  messageId       Int?
+  reporterUserId  Int?
+  /// Autor da mensagem (sem FK; zerado na anonimizacao dele).
+  messageAuthorId Int?
+  snapshotBody    String?          @db.VarChar(500)
+  reason          ChatReportReason
+  note            String?          @db.VarChar(300)
+  status          ChatReportStatus @default(OPEN)
+  resolvedById    Int?
+  resolvedAt      DateTime?
+  createdAt       DateTime         @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  message      ChatMessage? @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  reporter     User?        @relation("ChatReportReporter", fields: [reporterUserId], references: [id], onDelete: SetNull)
+
+  @@unique([reporterUserId, messageId])
+  @@index([organizationId, status, createdAt])
+  @@index([messageId])
+}
+
+/// Figurinha do GRUPO (upload do MESTRE, WebP <= 512 px e <= 150 KB). `url` = "/api/uploads/<uuid>.<ext>" (o UploadReferenceScanner
+/// conta como referencia: o arquivo nao vira orfao enquanto a linha existir).
+model ChatSticker {
+  id             Int      @id @default(autoincrement())
+  organizationId Int
+  label          String   @db.VarChar(40)
+  url            String   @db.VarChar(200)
+  sortOrder      Int      @default(0)
+  active         Boolean  @default(true)
+  createdById    Int
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, active, sortOrder])
 }
 
 /// Modelo de AVISO RAPIDO (FAB do painel): texto pronto que o MESTRE cadastra para a equipe usar com 1 toque.

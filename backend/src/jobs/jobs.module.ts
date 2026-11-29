@@ -19,6 +19,7 @@ import { BirthdaysCronService } from './birthdays-cron.service';
 import { FeedMediaCleanupCronService } from './feed-media-cleanup-cron.service';
 import { GroupApplicationsRetentionCronService } from './group-applications-retention-cron.service';
 import { TournamentPhotosCronService } from './tournament-photos-cron.service';
+import { ChatPurgeCronService } from './chat-purge-cron.service';
 import { CompetitorAnonymizer } from '../shared/privacy/competitor-anonymizer';
 
 /**
@@ -50,6 +51,8 @@ import { CompetitorAnonymizer } from '../shared/privacy/competitor-anonymizer';
     GroupApplicationsRetentionCronService,
     // Fotos proprias dos atletas do chaveamento: GC semanal de orfaos + expiracao 30 dias apos o evento (TOURNAMENT_PHOTOS_GC / _PURGE, padrao dry-run).
     TournamentPhotosCronService,
+    // Chat do grupo: apaga mensagens com mais de 90 dias (denuncias guardadas 365), diario 03:40 (CHAT_PURGE, padrao on).
+    ChatPurgeCronService,
   ],
 })
 export class JobsModule {}

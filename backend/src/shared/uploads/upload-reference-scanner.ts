@@ -8,6 +8,11 @@ const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const UPLOAD_URL_IN_TEXT = new RegExp(`/api/uploads/(${UUID}\\.(?:webp|jpg|png))`, 'g');
 /** Tabelas que apenas CITAM o arquivo (nao o usam): ignorar, senao nada seria considerado orfao. */
 const IGNORED_MODELS = new Set(['Upload', 'AuditLog']);
+/**
+ * Colunas de TEXTO LIVRE de usuario que nao sao uso do arquivo: um aluno que cite `/api/uploads/<uuid>` numa mensagem do chat ou na nota de uma denuncia nao pode
+ * segurar um arquivo (nem impedir a limpeza LGPD). Formato `Modelo.campo`.
+ */
+const IGNORED_COLUMNS = new Set(['ChatMessage.body', 'ChatMessage.evidenceBody', 'ChatReport.snapshotBody', 'ChatReport.note']);
 
 /**
  * Detector de REFERENCIAS a imagens de `/api/uploads` (SSOT do GC semanal `UploadsGcCronService` e da anonimizacao LGPD):
@@ -26,6 +31,7 @@ export class UploadReferenceScanner {
       const table = model.dbName ?? model.name;
       for (const field of model.fields) {
         if (field.kind !== 'scalar' || (field.type !== 'String' && field.type !== 'Json')) continue;
+        if (IGNORED_COLUMNS.has(`${model.name}.${field.name}`)) continue;
         out.push({ table, column: field.dbName ?? field.name });
       }
     }

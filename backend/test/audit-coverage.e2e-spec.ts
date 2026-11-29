@@ -87,6 +87,9 @@ describe('Auditoria: cobertura das escritas (e2e)', () => {
       'TWO_FACTOR_ENABLE', 'TWO_FACTOR_DISABLE', 'TWO_FACTOR_RECOVERY_USED', 'TWO_FACTOR_FAILURE', 'AUDIT_PURGE',
       'CERTIFICATE_BULK_CREATE', 'CERTIFICATE_RELEASE', 'CERTIFICATE_UNRELEASE', 'CERTIFICATE_SIGNED_UPLOAD',
       'CERTIFICATE_SIGNED_DELETE', 'CERTIFICATE_EXPORT', 'STUDENT_ROSTER_PDF',
+      // Chat do grupo (docs/CONTRATO_CHAT.md secao 5): as linhas em si sao provadas em chat.e2e-spec.ts / chat-moderation.e2e-spec.ts
+      'CHAT_SETTINGS_UPDATE', 'CHAT_MESSAGE_HIDE', 'CHAT_MESSAGE_RESTORE', 'CHAT_MESSAGE_REPORT', 'CHAT_REPORT_RESOLVE', 'CHAT_USER_MUTE',
+      'CHAT_USER_UNMUTE', 'CHAT_STICKER_CREATE', 'CHAT_STICKER_DELETE', 'CHAT_PURGE',
     ]) {
       assert.ok(AUDIT_ACTION_CODES.includes(code), code);
     }

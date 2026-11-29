@@ -227,6 +227,18 @@ services:
       # Stories do feed: validade em horas (24; limitado a 1..48) e cota de stories por usuario por dia civil SP (5).
       FEED_STORY_TTL_HOURS: "${FEED_STORY_TTL_HOURS:-24}"
       FEED_STORIES_PER_DAY: "${FEED_STORIES_PER_DAY:-5}"
+      # Chat do grupo (docs/CONTRATO_CHAT.md): CHAT_PURGE=on apaga mensagens com mais de CHAT_RETENTION_DAYS (90) todo dia 03:40 SP
+      # (dry-run so conta; false desliga); denuncias ficam CHAT_REPORT_RETENTION_DAYS (365). Limites por minuto lidos a cada pedido;
+      # o polling (leitura/nao lidas) tem teto por USUARIO e um teto por IP folgado (CHAT_POLL_IP_THROTTLE_LIMIT). CHAT_STICKER_MAX_KB = peso final da figurinha do grupo.
+      CHAT_PURGE: "${CHAT_PURGE:-on}"
+      CHAT_RETENTION_DAYS: "${CHAT_RETENTION_DAYS:-90}"
+      CHAT_REPORT_RETENTION_DAYS: "${CHAT_REPORT_RETENTION_DAYS:-365}"
+      CHAT_READ_THROTTLE_LIMIT: "${CHAT_READ_THROTTLE_LIMIT:-40}"
+      CHAT_UNREAD_THROTTLE_LIMIT: "${CHAT_UNREAD_THROTTLE_LIMIT:-20}"
+      CHAT_POLL_IP_THROTTLE_LIMIT: "${CHAT_POLL_IP_THROTTLE_LIMIT:-6000}"
+      CHAT_WRITE_THROTTLE_LIMIT: "${CHAT_WRITE_THROTTLE_LIMIT:-40}"
+      CHAT_WRITE_IP_THROTTLE_LIMIT: "${CHAT_WRITE_IP_THROTTLE_LIMIT:-400}"
+      CHAT_STICKER_MAX_KB: "${CHAT_STICKER_MAX_KB:-150}"
       # Aniversariantes e Comunicar (docs/EASYPANEL.md secao 28): BIRTHDAY_CRON=false desliga o resumo diario 07:30 SP e
       # os parabens automaticos; COMM_SCHEDULER=false desliga o envio dos comunicados agendados; cotas por dia civil SP.
       BIRTHDAY_CRON: "${BIRTHDAY_CRON:-true}"

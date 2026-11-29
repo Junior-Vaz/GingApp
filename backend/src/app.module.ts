@@ -70,6 +70,8 @@ import { TransparencyModule } from './interface/http/transparency/transparency.m
 import { GroupApplicationsModule } from './interface/http/group-applications/group-applications.module';
 import { TournamentsModule } from './interface/http/tournaments/tournaments.module';
 import { groupApplicationsPurgeMode } from './jobs/group-applications-retention-cron.service';
+import { ChatModule } from './interface/http/chat/chat.module';
+import { chatPurgeMode } from './jobs/chat-purge-cron.service';
 
 const GLOBAL_THROTTLE_LIMIT = Number(process.env.GLOBAL_THROTTLE_LIMIT ?? 600);
 
@@ -141,12 +143,14 @@ const GLOBAL_THROTTLE_LIMIT = Number(process.env.GLOBAL_THROTTLE_LIMIT ?? 600);
     // /platform-group-applications (equipe da plataforma; decidir so super admin). Retencao (GROUP_APPLICATIONS_PURGE) no JobsModule.
     GroupApplicationsModule,
     TournamentsModule,
+    // Chat do grupo (docs/CONTRATO_CHAT.md): /chat (canal geral, figurinhas, moderacao). Retencao de 90 dias (CHAT_PURGE) no JobsModule.
+    ChatModule,
 
     // Job diario de mensalidade vencida (03:00 America/Sao_Paulo). OVERDUE_CRON=false nao registra o agendador
     // (nenhum timer): e o caso dos testes e2e (test/env-setup.ts). ConfigModule.forRoot() acima ja carregou o .env.
     // Ginga Rank (RANKING_CRON): recalculo noturno 02:30 + fechamento mensal 03:00 do dia 1, no mesmo agendador.
     // Aulas continuas (LESSONS_CRON): geracao rolante diaria 01:30 (LESSONS_HORIZON_DAYS a frente), no mesmo agendador.
-    ...(isOverdueCronEnabled() || isAuditRetentionEnabled() || uploadsGcMode() !== 'off' || isRankingCronEnabled() || isLessonsCronEnabled() || isTransferCronEnabled() || isPaymentsReconcileCronEnabled() || formsRetentionMode() !== 'off' || isCommSchedulerEnabled() || isBirthdayCronEnabled() || isFeedMediaCleanupEnabled() || groupApplicationsPurgeMode() !== 'off' || tournamentPhotosGcMode() !== 'off' || tournamentPhotosPurgeMode() !== 'off' || tournamentAnonReconcileEnabled()
+    ...(isOverdueCronEnabled() || isAuditRetentionEnabled() || uploadsGcMode() !== 'off' || isRankingCronEnabled() || isLessonsCronEnabled() || isTransferCronEnabled() || isPaymentsReconcileCronEnabled() || formsRetentionMode() !== 'off' || isCommSchedulerEnabled() || isBirthdayCronEnabled() || isFeedMediaCleanupEnabled() || groupApplicationsPurgeMode() !== 'off' || tournamentPhotosGcMode() !== 'off' || tournamentPhotosPurgeMode() !== 'off' || tournamentAnonReconcileEnabled() || chatPurgeMode() !== 'off'
       ? [ScheduleModule.forRoot(), JobsModule]
       : []),
   ],

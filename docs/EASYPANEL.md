@@ -417,3 +417,15 @@ Contrato: `docs/CONTRATO_FEED_ANIVERSARIOS_COMUNICACAO.md` seções 2 e 3; detal
 **Parabéns automáticos.** Desligados por padrão; o Mestre liga em `/aniversariantes` (Configurações), escolhe o horário (padrão 8 h) e a mensagem (`{nome}` e `{grupo}`). Se a opção for ligada **depois** do horário, o parabéns do dia ainda é enviado naquele dia.
 
 **Comunicados fixados e confirmação.** Um comunicado com "Fixar no feed" aparece no topo do feed e da Home de quem está no alcance, com botões "Li e entendi" ou "Vou / Não vou". O mural antigo (`/announcements`) continua funcionando e passa a listar só os **enviados** (os agendados não aparecem até o envio).
+
+## 29. Chat do grupo (canal geral, retenção de 90 dias)
+
+Um único canal por grupo (texto, emoji, figurinhas e reações; sem foto/arquivo). **Vem LIGADO em todos os grupos, inclusive para menores**; o Mestre desliga em `PUT /chat/settings` (painel: Chat do grupo > Configurações). Contrato: `docs/CONTRATO_CHAT.md`.
+
+**Variáveis (todas opcionais):**
+- `CHAT_PURGE` (**on**): retenção diária às **03:40 (America/Sao_Paulo)** — apaga as mensagens com mais de `CHAT_RETENTION_DAYS` (**90**) e as reações em cascata; `dry-run` só conta no log; `false` desliga (o backend avisa no boot: as mensagens, de menores inclusive, deixam de expirar).
+- `CHAT_REPORT_RETENTION_DAYS` (365): as denúncias (com o texto no momento da denúncia) são guardadas à parte por mais tempo que as mensagens.
+- `CHAT_READ_THROTTLE_LIMIT` (40/min por usuário, `GET /chat/messages`) e `CHAT_UNREAD_THROTTLE_LIMIT` (20/min por usuário, `GET /chat/unread`): o app consulta por *polling* (4 s com o chat aberto, 45 s só o contador) e uma turma inteira costuma estar atrás do **mesmo IP**; por isso estas duas rotas têm o teto por usuário e só um teto por **IP folgado**, `CHAT_POLL_IP_THROTTLE_LIMIT` (6000/min = 10x o global de 600: a turma atrás do mesmo NAT cabe e um *flood* sem token ainda leva 429). `CHAT_WRITE_THROTTLE_LIMIT` (40/min por usuário) e `CHAT_WRITE_IP_THROTTLE_LIMIT` (400/min por IP) valem nas escritas. Lidos a cada pedido.
+- `CHAT_STICKER_MAX_KB` (150): peso final máximo da figurinha do grupo (o Mestre envia; reprocessada para WebP de no máximo 512 px, sem EXIF; até 40 ativas por grupo). As imagens ficam em `UPLOADS_DIR` (`/api/uploads`).
+
+**Privacidade (LGPD).** O chat só mostra apelido (ou primeiro nome), foto e papel da equipe; alunos não enviam telefone, e-mail nem link. Ao **anonimizar** um titular as mensagens dele são apagadas; a exportação da conta (`/auth/me/export`) inclui as mensagens dele (`chatMessages`). Sem push por mensagem.

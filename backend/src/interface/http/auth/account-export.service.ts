@@ -39,6 +39,11 @@ export class AccountExportService {
       announcements,
       ownStudents,
       guardianLinks,
+      chatMessages,
+      chatReactions,
+      chatReportsMade,
+      chatMutes,
+      chatReadStates,
     ] = await Promise.all([
       this.prisma.user.findUniqueOrThrow({
         where: { id: userId },
@@ -104,6 +109,29 @@ export class AccountExportService {
       }),
       this.prisma.student.findMany({ where: { userId }, select: { id: true } }),
       this.prisma.studentGuardian.findMany({ where: { userId }, select: { id: true, studentId: true } }),
+      // Chat do grupo (docs/CONTRATO_CHAT.md 7): as mensagens que o PROPRIO usuario escreveu (data, tipo, texto/figurinha, estado).
+      this.prisma.chatMessage.findMany({
+        where: { authorUserId: userId },
+        orderBy: { id: 'asc' },
+        // NUNCA a evidencia (`evidenceBody`/`evidenceSticker`): o que o autor apagou nao volta nem para ele.
+        select: { id: true, organizationId: true, type: true, body: true, stickerRef: true, status: true, createdAt: true },
+      }),
+      // O resto do chat que e DELE: reacoes que deu, denuncias que fez (motivo, nota e data; sem o autor nem o texto denunciados), silencio vigente e "lido ate aqui".
+      this.prisma.chatReaction.findMany({
+        where: { userId },
+        orderBy: [{ messageId: 'asc' }, { emoji: 'asc' }],
+        select: { messageId: true, emoji: true, createdAt: true, message: { select: { organizationId: true } } },
+      }),
+      this.prisma.chatReport.findMany({
+        where: { reporterUserId: userId },
+        orderBy: { id: 'asc' },
+        select: { id: true, organizationId: true, messageId: true, reason: true, note: true, status: true, createdAt: true },
+      }),
+      this.prisma.chatMute.findMany({
+        where: { userId, OR: [{ until: null }, { until: { gt: new Date() } }] },
+        select: { organizationId: true, reason: true, until: true, createdAt: true },
+      }),
+      this.prisma.chatReadState.findMany({ where: { userId }, select: { organizationId: true, lastReadId: true, updatedAt: true } }),
     ]);
 
     const students = await this.loadStudentBundles(
@@ -128,6 +156,11 @@ export class AccountExportService {
       publicProfile,
       teaching: { classes: taughtClasses, lessonsCount: taughtLessons },
       publishedAnnouncements: announcements,
+      chatMessages,
+      chatReactions: chatReactions.map((r) => ({ messageId: r.messageId, organizationId: r.message.organizationId, emoji: r.emoji, createdAt: r.createdAt })),
+      chatReportsMade,
+      chatMutes,
+      chatReadStates,
       student: students.own,
       dependents: students.dependents,
       // Ficha unica (Person): a do proprio usuario e a dos dependentes, com os pedidos de transferencia. CPF so mascarado
