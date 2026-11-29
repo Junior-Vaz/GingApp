@@ -13,6 +13,7 @@ import {
   BadgeCheck,
   Megaphone,
   MessagesSquare,
+  MessageCircle,
   BarChart3,
   Building2,
   Settings,
@@ -74,6 +75,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { to: "/comunicados", label: "Comunicados", icon: Megaphone },
   // Feed do grupo (/feed/moderation): moderação por MESTRE, PROFESSOR e INSTRUTOR (o MONITOR é só membro); as configurações do feed são só do MESTRE.
   { to: "/feed-moderacao", label: "Feed do grupo", icon: MessagesSquare, roles: WITHOUT_MONITOR },
+  // Chat do grupo (/chat/moderation, /chat/mutes): moderação por MESTRE, PROFESSOR e INSTRUTOR (o MONITOR é só membro); figurinhas e configurações do chat são só do MESTRE.
+  { to: "/chat-moderacao", label: "Chat do grupo", icon: MessageCircle, roles: WITHOUT_MONITOR },
   { to: "/relatorios", label: "Relatórios", icon: BarChart3 },
   // Unidades (backend: recurso `units`, CRUD só do MESTRE) e Configurações (PATCH /organizations/me, só MESTRE):
   // ficam só para o MESTRE no menu.

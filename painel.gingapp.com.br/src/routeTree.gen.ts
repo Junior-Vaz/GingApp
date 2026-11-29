@@ -22,6 +22,7 @@ import { Route as AppAniversariantesRouteImport } from './routes/_app.aniversari
 import { Route as AppAtividadeRouteImport } from './routes/_app.atividade'
 import { Route as AppAulasRouteImport } from './routes/_app.aulas'
 import { Route as AppCertificadosRouteImport } from './routes/_app.certificados'
+import { Route as AppChatModeracaoRouteImport } from './routes/_app.chat-moderacao'
 import { Route as AppComunicadosRouteImport } from './routes/_app.comunicados'
 import { Route as AppComunicarRouteImport } from './routes/_app.comunicar'
 import { Route as AppConfiguracoesRouteImport } from './routes/_app.configuracoes'
@@ -113,6 +114,11 @@ const AppAulasRoute = AppAulasRouteImport.update({
 const AppCertificadosRoute = AppCertificadosRouteImport.update({
   id: '/certificados',
   path: '/certificados',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppChatModeracaoRoute = AppChatModeracaoRouteImport.update({
+  id: '/chat-moderacao',
+  path: '/chat-moderacao',
   getParentRoute: () => AppRoute,
 } as any)
 const AppComunicadosRoute = AppComunicadosRouteImport.update({
@@ -270,6 +276,7 @@ export interface FileRoutesByFullPath {
   '/atividade': typeof AppAtividadeRoute
   '/aulas': typeof AppAulasRoute
   '/certificados': typeof AppCertificadosRoute
+  '/chat-moderacao': typeof AppChatModeracaoRoute
   '/comunicados': typeof AppComunicadosRoute
   '/comunicar': typeof AppComunicarRoute
   '/configuracoes': typeof AppConfiguracoesRoute
@@ -312,6 +319,7 @@ export interface FileRoutesByTo {
   '/atividade': typeof AppAtividadeRoute
   '/aulas': typeof AppAulasRoute
   '/certificados': typeof AppCertificadosRoute
+  '/chat-moderacao': typeof AppChatModeracaoRoute
   '/comunicados': typeof AppComunicadosRoute
   '/comunicar': typeof AppComunicarRoute
   '/configuracoes': typeof AppConfiguracoesRoute
@@ -356,6 +364,7 @@ export interface FileRoutesById {
   '/_app/atividade': typeof AppAtividadeRoute
   '/_app/aulas': typeof AppAulasRoute
   '/_app/certificados': typeof AppCertificadosRoute
+  '/_app/chat-moderacao': typeof AppChatModeracaoRoute
   '/_app/comunicados': typeof AppComunicadosRoute
   '/_app/comunicar': typeof AppComunicarRoute
   '/_app/configuracoes': typeof AppConfiguracoesRoute
@@ -400,6 +409,7 @@ export interface FileRouteTypes {
     | '/atividade'
     | '/aulas'
     | '/certificados'
+    | '/chat-moderacao'
     | '/comunicados'
     | '/comunicar'
     | '/configuracoes'
@@ -442,6 +452,7 @@ export interface FileRouteTypes {
     | '/atividade'
     | '/aulas'
     | '/certificados'
+    | '/chat-moderacao'
     | '/comunicados'
     | '/comunicar'
     | '/configuracoes'
@@ -485,6 +496,7 @@ export interface FileRouteTypes {
     | '/_app/atividade'
     | '/_app/aulas'
     | '/_app/certificados'
+    | '/_app/chat-moderacao'
     | '/_app/comunicados'
     | '/_app/comunicar'
     | '/_app/configuracoes'
@@ -619,6 +631,13 @@ declare module '@tanstack/react-router' {
       path: '/certificados'
       fullPath: '/certificados'
       preLoaderRoute: typeof AppCertificadosRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/chat-moderacao': {
+      id: '/_app/chat-moderacao'
+      path: '/chat-moderacao'
+      fullPath: '/chat-moderacao'
+      preLoaderRoute: typeof AppChatModeracaoRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/comunicados': {
@@ -826,6 +845,7 @@ interface AppRouteChildren {
   AppAtividadeRoute: typeof AppAtividadeRoute
   AppAulasRoute: typeof AppAulasRoute
   AppCertificadosRoute: typeof AppCertificadosRoute
+  AppChatModeracaoRoute: typeof AppChatModeracaoRoute
   AppComunicadosRoute: typeof AppComunicadosRoute
   AppComunicarRoute: typeof AppComunicarRoute
   AppConfiguracoesRoute: typeof AppConfiguracoesRoute
@@ -860,6 +880,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAtividadeRoute: AppAtividadeRoute,
   AppAulasRoute: AppAulasRoute,
   AppCertificadosRoute: AppCertificadosRoute,
+  AppChatModeracaoRoute: AppChatModeracaoRoute,
   AppComunicadosRoute: AppComunicadosRoute,
   AppComunicarRoute: AppComunicarRoute,
   AppConfiguracoesRoute: AppConfiguracoesRoute,

@@ -230,8 +230,8 @@ describe("guard de rotas", () => {
     }
   });
 
-  it("todas as 23 rotas do menu existem na árvore", async () => {
-    expect(NAV_ITEMS).toHaveLength(23);
+  it("todas as 24 rotas do menu existem na árvore", async () => {
+    expect(NAV_ITEMS).toHaveLength(24);
     saveSession("t", makeUser("MESTRE"));
     for (const item of NAV_ITEMS) {
       const router = makeRouter(item.to);
@@ -242,9 +242,10 @@ describe("guard de rotas", () => {
 });
 
 describe("menu por papel", () => {
-  it("MESTRE vê 23 itens (com Financeiro, Transferências, Patrocinadores, Ranking, Formulários, Aniversariantes, Comunicar, Feed do grupo e Atividade do grupo); PROFESSOR não vê Financeiro/Transferências/Unidades/Configurações/Atividade", () => {
+  it("MESTRE vê 24 itens (com Financeiro, Transferências, Patrocinadores, Ranking, Formulários, Aniversariantes, Comunicar, Feed do grupo, Chat do grupo e Atividade do grupo); PROFESSOR não vê Financeiro/Transferências/Unidades/Configurações/Atividade", () => {
     const mestre = navItemsFor("MESTRE").map((i) => i.label);
-    expect(mestre).toHaveLength(23);
+    expect(mestre).toHaveLength(24);
+    expect(mestre).toContain("Chat do grupo");
     expect(mestre).toContain("Patrocinadores");
     expect(mestre).toContain("Feed do grupo");
     expect(mestre).toContain("Aniversariantes");
@@ -254,7 +255,8 @@ describe("menu por papel", () => {
     expect(mestre).toContain("Financeiro");
     expect(mestre).toContain("Atividade do grupo");
     const labels = navItemsFor("PROFESSOR").map((i) => i.label);
-    expect(labels).toHaveLength(17);
+    expect(labels).toHaveLength(18);
+    expect(labels).toContain("Chat do grupo");
     expect(labels).toContain("Aniversariantes");
     expect(labels).toContain("Comunicar");
     expect(labels).toContain("Formulários");
@@ -271,11 +273,11 @@ describe("menu por papel", () => {
     expect(navItemsFor(undefined).map((i) => i.label)).not.toContain("Financeiro");
   });
 
-  it("INSTRUTOR vê o mesmo menu do PROFESSOR (17); MONITOR vê 10 (sem Dashboard, Equipe, Certificados, Formulários, Aniversariantes, Comunicar, Feed do grupo, Financeiro etc.)", () => {
+  it("INSTRUTOR vê o mesmo menu do PROFESSOR (18); MONITOR vê 10 (sem Dashboard, Equipe, Certificados, Formulários, Aniversariantes, Comunicar, Feed do grupo, Chat do grupo, Financeiro etc.)", () => {
     const professor = navItemsFor("PROFESSOR").map((i) => i.label);
     const instrutor = navItemsFor("INSTRUTOR").map((i) => i.label);
     expect(instrutor).toEqual(professor);
-    expect(instrutor).toHaveLength(17);
+    expect(instrutor).toHaveLength(18);
     expect(instrutor).toContain("Equipe");
     expect(instrutor).not.toContain("Financeiro");
     const monitor = navItemsFor("MONITOR").map((i) => i.label);

@@ -149,3 +149,25 @@ describe("rótulos de auditoria dos certificados em lote", () => {
     }
   });
 });
+
+describe("rótulos de auditoria do chat do grupo", () => {
+  it("traduz as 10 ações do chat (contrato §5) e as inclui no filtro de ação", () => {
+    const expected: Record<string, string> = {
+      CHAT_SETTINGS_UPDATE: "Configurações do chat alteradas",
+      CHAT_MESSAGE_HIDE: "Mensagem do chat ocultada",
+      CHAT_MESSAGE_RESTORE: "Mensagem do chat restaurada",
+      CHAT_MESSAGE_REPORT: "Mensagem do chat denunciada",
+      CHAT_REPORT_RESOLVE: "Denúncia do chat tratada",
+      CHAT_USER_MUTE: "Aluno silenciado no chat",
+      CHAT_USER_UNMUTE: "Silêncio no chat removido",
+      CHAT_STICKER_CREATE: "Figurinha do chat criada",
+      CHAT_STICKER_DELETE: "Figurinha do chat excluída",
+      CHAT_PURGE: "Limpeza automática do chat",
+    };
+    expect(Object.keys(expected)).toHaveLength(10);
+    for (const [code, label] of Object.entries(expected)) {
+      expect(actionLabel(code), code).toBe(label);
+      expect(ACTION_OPTIONS.some((option) => option.value === code), code).toBe(true);
+    }
+  });
+});

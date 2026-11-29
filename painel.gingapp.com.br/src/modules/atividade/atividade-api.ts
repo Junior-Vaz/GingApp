@@ -87,6 +87,16 @@ export const ACTION_LABELS: Record<string, string> = {
   TWO_FACTOR_RECOVERY_USED: "Código de recuperação usado",
   TWO_FACTOR_FAILURE: "Código de duas etapas incorreto",
   AUDIT_PURGE: "Limpeza automática da auditoria",
+  CHAT_SETTINGS_UPDATE: "Configurações do chat alteradas",
+  CHAT_MESSAGE_HIDE: "Mensagem do chat ocultada",
+  CHAT_MESSAGE_RESTORE: "Mensagem do chat restaurada",
+  CHAT_MESSAGE_REPORT: "Mensagem do chat denunciada",
+  CHAT_REPORT_RESOLVE: "Denúncia do chat tratada",
+  CHAT_USER_MUTE: "Aluno silenciado no chat",
+  CHAT_USER_UNMUTE: "Silêncio no chat removido",
+  CHAT_STICKER_CREATE: "Figurinha do chat criada",
+  CHAT_STICKER_DELETE: "Figurinha do chat excluída",
+  CHAT_PURGE: "Limpeza automática do chat",
 };
 
 export const actionLabel = (action: string): string => ACTION_LABELS[action] ?? action;
