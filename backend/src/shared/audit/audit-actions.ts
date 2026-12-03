@@ -110,6 +110,11 @@ export const AuditAction = {
   CERTIFICATE_SIGNED_UPLOAD: 'CERTIFICATE_SIGNED_UPLOAD',
   CERTIFICATE_SIGNED_DELETE: 'CERTIFICATE_SIGNED_DELETE',
   CERTIFICATE_EXPORT: 'CERTIFICATE_EXPORT',
+  // Editar/regenerar/excluir RASCUNHOS em lote (docs/CONTRATO_CERTIFICADOS_EDICAO_LOTE.md secao 1): so contagens, ids (ate 50), nomes de
+  // CAMPOS alterados e ids de evento/modelo/corda; NUNCA o titulo/texto nem nomes de alunos.
+  CERTIFICATE_BULK_UPDATE: 'CERTIFICATE_BULK_UPDATE',
+  CERTIFICATE_BULK_DELETE: 'CERTIFICATE_BULK_DELETE',
+  CERTIFICATE_REGENERATE: 'CERTIFICATE_REGENERATE',
   ANNOUNCEMENT_CREATE: 'ANNOUNCEMENT_CREATE',
   ANNOUNCEMENT_UPDATE: 'ANNOUNCEMENT_UPDATE',
   // Comunicar (contrato secao 3): so alcance/contagens, NUNCA o titulo/texto da mensagem

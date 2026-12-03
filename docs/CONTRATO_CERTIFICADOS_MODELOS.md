@@ -216,6 +216,11 @@ Erros de DTO (nome, purpose, presetKey, layout não-objeto, campo extra) seguem 
 2. Omitido: o padrão do uso — `GRADUACAO` se houver `studentGraduationId`, senão `OUTRO` —; se o grupo não tiver padrão, o `classico` embutido.
 3. O certificado grava `templateId` e `layoutSnapshot` = layout resolvido no momento (com `useGroupLogo` já trocado pela referência
    concreta do logo; se o grupo não tem logo, o elemento sai do snapshot). `PATCH /certificates/:id` NÃO muda o snapshot.
+   **Exceção (docs/CONTRATO_CERTIFICADOS_EDICAO_LOTE.md):** em **RASCUNHO** o modelo pode ser trocado (`PATCH /certificates/:id`
+   com `templateId`, ou `POST /certificates/bulk-update` com `changes.templateId`) e o desenho pode ser regenerado
+   (`POST /certificates/regenerate`): a cópia (`layoutSnapshot`) é refeita pelos modelos de hoje, com a mesma resolução da emissão.
+   Certificado **LIBERADO** continua imutável (`PATCH` com `templateId` = 409 `CERTIFICATE_RELEASED`; os lotes o ignoram em `skipped`).
+   Editar ou excluir um modelo continua não mexendo em nenhum certificado já gravado (rascunho ou liberado) até alguém regenerar.
 4. `GET /certificates/:id/pdf` (e o PDF público/do app) renderiza o `layoutSnapshot`; sem snapshot (antigos) = `classico`.
 A resposta de leitura do certificado passa a incluir `templateId: number | null`.
 

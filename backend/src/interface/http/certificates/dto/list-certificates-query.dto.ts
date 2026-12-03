@@ -1,7 +1,8 @@
 import { CertificateStatus } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
-import { IsDateString, IsEnum, IsIn, IsInt, IsOptional, Min } from 'class-validator';
+import { IsEnum, IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
 import { PageQueryDto } from '../../../../shared/pagination/pagination';
+import { INT4_MAX, IsStrictIsoDate } from './strict-iso-date';
 
 /** Filtros de GET /certificates: aluno, intervalo de emissão (from/to, datas civis inclusivas), `q` (título, código de
  * verificação ou nome do aluno) e, na preparação em lote (docs/CONTRATO_CERTIFICADOS_PREPARACAO.md §5): `status`, `eventId`
@@ -10,14 +11,15 @@ export class ListCertificatesQueryDto extends PageQueryDto {
   @IsOptional()
   @Type(() => Number)
   @IsInt()
+  @Max(INT4_MAX)
   studentId?: number;
 
   @IsOptional()
-  @IsDateString()
+  @IsStrictIsoDate()
   from?: string;
 
   @IsOptional()
-  @IsDateString()
+  @IsStrictIsoDate()
   to?: string;
 
   @IsOptional()
@@ -28,6 +30,7 @@ export class ListCertificatesQueryDto extends PageQueryDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(INT4_MAX)
   eventId?: number;
 
   @IsOptional()

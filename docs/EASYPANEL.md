@@ -429,3 +429,11 @@ Um único canal por grupo (texto, emoji, figurinhas e reações; sem foto/arquiv
 - `CHAT_STICKER_MAX_KB` (150): peso final máximo da figurinha do grupo (o Mestre envia; reprocessada para WebP de no máximo 512 px, sem EXIF; até 40 ativas por grupo). As imagens ficam em `UPLOADS_DIR` (`/api/uploads`).
 
 **Privacidade (LGPD).** O chat só mostra apelido (ou primeiro nome), foto e papel da equipe; alunos não enviam telefone, e-mail nem link. Ao **anonimizar** um titular as mensagens dele são apagadas; a exportação da conta (`/auth/me/export`) inclui as mensagens dele (`chatMessages`). Sem push por mensagem.
+
+## 30. Certificados: editar, regenerar e excluir rascunhos em lote
+
+Rotas `POST /api/certificates/bulk-update`, `/regenerate` e `/bulk-delete` (só **rascunhos**; liberados são ignorados). Contrato: `docs/CONTRATO_CERTIFICADOS_EDICAO_LOTE.md`. **Nenhuma migration nem variável obrigatória** (sem schema novo).
+
+**Variáveis (opcionais, lidas a cada pedido):**
+- `CERT_BULK_EDIT_THROTTLE_LIMIT` (**20**/min por usuário) e `CERT_BULK_EDIT_IP_THROTTLE_LIMIT` (**200**/min por IP, usado antes do login): valem para cada uma das três rotas (contados por rota). Acima do limite = `429`.
+- O arquivo assinado de um rascunho excluído sai do disco (`CERTIFICATE_SIGNED_DIR`) depois da exclusão; se o disco falhar, o backend só registra um aviso no log (a exclusão não é desfeita).

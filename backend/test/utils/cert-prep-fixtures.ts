@@ -11,7 +11,8 @@ import request from 'supertest';
  * equipe de todos os papéis, alunos com login, dependente com responsável, graduações/cordas, evento com participantes e
  * um diretório TEMPORÁRIO para os arquivos assinados. Tudo é apagado em `cleanup()`.
  */
-export const CERT_TAG = '[e2e-certprep]';
+const DEFAULT_CERT_TAG = '[e2e-certprep]';
+export const CERT_TAG = DEFAULT_CERT_TAG;
 const PASSWORD = 'Dev@12345';
 
 export interface CertPrepFixture {
@@ -54,7 +55,25 @@ export function useFreshSignedDir(): string {
   return dir;
 }
 
-export async function createCertPrepFixture(app: INestApplication, prisma: PrismaClient, signedDir: string): Promise<CertPrepFixture> {
+/** Marca dos dados da fixture: padrão da preparação em lote; outros specs (ex.: edição em lote) usam a própria para nunca se cruzarem. */
+export interface CertPrepFixtureOptions {
+  /** Prefixo dos nomes (padrão CERT_TAG). */
+  tag?: string;
+  /** Prefixo do slug dos grupos (padrão 'e2e-certprep'). */
+  slugPrefix?: string;
+  /** Domínio dos e-mails (padrão 'e2e-certprep.local'). */
+  emailDomain?: string;
+}
+
+export async function createCertPrepFixture(
+  app: INestApplication,
+  prisma: PrismaClient,
+  signedDir: string,
+  options: CertPrepFixtureOptions = {},
+): Promise<CertPrepFixture> {
+  const CERT_TAG = options.tag ?? DEFAULT_CERT_TAG;
+  const slugPrefix = options.slugPrefix ?? 'e2e-certprep';
+  const emailDomain = options.emailDomain ?? 'e2e-certprep.local';
   const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
   const server = app.getHttpServer();
   const orgIds: number[] = [];
@@ -62,13 +81,13 @@ export async function createCertPrepFixture(app: INestApplication, prisma: Prism
 
   const mkOrg = async (label: string) => {
     const org = await prisma.organization.create({
-      data: { name: `${CERT_TAG} Grupo ${label} ${stamp}`, slug: `e2e-certprep-${label}-${stamp}`, type: OrganizationType.GROUP, status: RecordStatus.ACTIVE },
+      data: { name: `${CERT_TAG} Grupo ${label} ${stamp}`, slug: `${slugPrefix}-${label}-${stamp}`, type: OrganizationType.GROUP, status: RecordStatus.ACTIVE },
     });
     orgIds.push(org.id);
     return org.id;
   };
   const mkUser = async (orgId: number, role: OrgRole, label: string): Promise<{ id: number; token: string }> => {
-    const email = `${label}-${stamp}@e2e-certprep.local`;
+    const email = `${label}-${stamp}@${emailDomain}`;
     const user = await prisma.user.create({
       data: { email, passwordHash: await bcrypt.hash(PASSWORD, 4), name: `${CERT_TAG} ${label}`, userType: 'MEMBER', status: 'ACTIVE' },
     });

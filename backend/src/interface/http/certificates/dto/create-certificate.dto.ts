@@ -1,8 +1,11 @@
 import { CertificateStatus } from '@prisma/client';
-import { IsDateString, IsEnum, IsInt, IsOptional, IsString, IsUrl, Min, MinLength } from 'class-validator';
+import { IsEnum, IsInt, IsOptional, IsString, IsUrl, Max, Min, MinLength } from 'class-validator';
+import { INT4_MAX, IsStrictIsoDate } from './strict-iso-date';
 
 export class CreateCertificateDto {
   @IsInt()
+  @Min(1)
+  @Max(INT4_MAX)
   studentId!: number;
 
   @IsString()
@@ -11,10 +14,12 @@ export class CreateCertificateDto {
 
   @IsOptional()
   @IsInt()
+  @Min(1)
+  @Max(INT4_MAX)
   studentGraduationId?: number;
 
   @IsOptional()
-  @IsDateString()
+  @IsStrictIsoDate()
   issuedAt?: string;
 
   @IsOptional()
@@ -25,6 +30,7 @@ export class CreateCertificateDto {
   @IsOptional()
   @IsInt()
   @Min(1)
+  @Max(INT4_MAX)
   templateId?: number;
 
   /** Preparação em lote (docs/CONTRATO_CERTIFICADOS_PREPARACAO.md §4): omitido = LIBERADO (comportamento de sempre); `DRAFT` cria rascunho. */

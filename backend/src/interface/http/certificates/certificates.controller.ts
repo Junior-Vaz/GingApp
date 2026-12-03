@@ -36,6 +36,7 @@ import { CertificateExportService } from './certificate-export.service';
 import { CertificateSignedUploadErrorInterceptor } from './certificate-signed-upload.interceptor';
 import { certificateSignedMaxBytes } from './certificate-signed-storage';
 import { BulkCreateCertificatesDto } from './dto/bulk-create-certificates.dto';
+import { BulkDeleteCertificatesDto, BulkUpdateCertificatesDto, RegenerateCertificatesDto } from './dto/bulk-certificate-edit.dto';
 import { CreateCertificateDto } from './dto/create-certificate.dto';
 import { ExportCertificatesQueryDto } from './dto/export-certificates-query.dto';
 import { PrepareCandidatesQueryDto } from './dto/prepare-candidates-query.dto';
@@ -47,6 +48,9 @@ const EXPORT_THROTTLE = perUserOrIp('CERT_EXPORT_THROTTLE_LIMIT', 5, 'CERT_EXPOR
 
 /** Enviar o assinado (sharp + disco): 20/min por usuário, como o upload comum (CERT_SIGNED_THROTTLE_LIMIT), e 120/min por IP (CERT_SIGNED_IP_THROTTLE_LIMIT). */
 const SIGNED_THROTTLE = perUserOrIp('CERT_SIGNED_THROTTLE_LIMIT', 20, 'CERT_SIGNED_IP_THROTTLE_LIMIT', 120);
+
+/** Editar/regenerar/excluir rascunhos em lote: 20/min por usuário (CERT_BULK_EDIT_THROTTLE_LIMIT) e 200/min por IP (CERT_BULK_EDIT_IP_THROTTLE_LIMIT). */
+const BULK_EDIT_THROTTLE = perUserOrIp('CERT_BULK_EDIT_THROTTLE_LIMIT', 20, 'CERT_BULK_EDIT_IP_THROTTLE_LIMIT', 200);
 
 /** Cabeçalhos de arquivo privado servido pela API autenticada: sem cache, sem sniffing, CSP sandbox, CORP same-origin. */
 function sendFile(res: Response, file: CertificateFile): StreamableFile {
@@ -62,7 +66,8 @@ function sendFile(res: Response, file: CertificateFile): StreamableFile {
 }
 
 /**
- * Certificados. ORDEM DAS ROTAS: as estáticas (`prepare/candidates`, `bulk`, `release`, `export`, `me`) vêm ANTES de `:id`
+ * Certificados. ORDEM DAS ROTAS: as estáticas (`prepare/candidates`, `bulk`, `release`, `bulk-delete`, `bulk-update`, `regenerate`,
+ * `export`, `me`) vêm ANTES de `:id`
  * (docs/CONTRATO_CERTIFICADOS_PREPARACAO.md §5) — senão `/certificates/export` cairia em `:id` e o ParseIntPipe responderia 400.
  */
 @RequireFeature('certificates')
@@ -117,6 +122,51 @@ export class CertificatesController {
     @Body() dto: ReleaseCertificatesDto,
   ) {
     return this.preparation.release(organizationId, dto, user);
+  }
+
+  /**
+   * Excluir RASCUNHOS em lote (docs/CONTRATO_CERTIFICADOS_EDICAO_LOTE.md §2.1). Mesma permissão da exclusão de um certificado
+   * (`certificates:delete`): quem não pode apagar um por vez também não apaga em lote.
+   */
+  @Post('bulk-delete')
+  @HttpCode(HttpStatus.OK)
+  @CanAccess('certificates', 'delete')
+  @UseGuards(UserThrottlerGuard)
+  @Throttle(BULK_EDIT_THROTTLE)
+  bulkDelete(
+    @CurrentOrganization() organizationId: number,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: BulkDeleteCertificatesDto,
+  ) {
+    return this.preparation.bulkDelete(organizationId, dto, user);
+  }
+
+  /** Editar RASCUNHOS em lote (§2.2): título, data, evento, corda destino e/ou modelo. */
+  @Post('bulk-update')
+  @HttpCode(HttpStatus.OK)
+  @CanAccess('certificates', 'edit')
+  @UseGuards(UserThrottlerGuard)
+  @Throttle(BULK_EDIT_THROTTLE)
+  bulkUpdate(
+    @CurrentOrganization() organizationId: number,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: BulkUpdateCertificatesDto,
+  ) {
+    return this.preparation.bulkUpdate(organizationId, dto, user);
+  }
+
+  /** Regenerar RASCUNHOS (§2.3): refaz a cópia do desenho e as cordas atual/próxima; título/data/evento ficam. */
+  @Post('regenerate')
+  @HttpCode(HttpStatus.OK)
+  @CanAccess('certificates', 'edit')
+  @UseGuards(UserThrottlerGuard)
+  @Throttle(BULK_EDIT_THROTTLE)
+  regenerate(
+    @CurrentOrganization() organizationId: number,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: RegenerateCertificatesDto,
+  ) {
+    return this.preparation.regenerate(organizationId, dto, user);
   }
 
   /** ZIP (gerado ou assinado). O arquivo temporário é apagado quando a resposta termina (ou o cliente desiste). */

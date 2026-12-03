@@ -17,11 +17,12 @@ import { AuditAction, AuditEntity } from '../../../shared/audit/audit-actions';
 import { AuditService } from '../../../shared/audit/audit.service';
 import { RankingService } from '../ranking/ranking.service';
 import { CertificateErrorCode, certificateError } from './certificate-errors';
+import { currentLevels } from './certificate-levels';
 import { deleteSignedFiles, readSignedFile } from './certificate-signed-storage';
 import { CERT_INCLUDE, OMIT_SNAPSHOT, toCertificateView } from './certificate-view';
 
 const CERTIFICATE_NOT_FOUND = 'Certificado não encontrado.';
-const RELEASED_MESSAGE = 'Este certificado já foi liberado: a corda e o evento só podem ser alterados em rascunho.';
+const RELEASED_MESSAGE = 'Este certificado já foi liberado: a corda, o evento e o modelo só podem ser alterados em rascunho.';
 /** Advisory lock do lote por grupo (o mesmo de CertificatePreparationService): lote e PATCH de evento não furam a regra aluno+evento. */
 export const BULK_LOCK_NS = 0x6362; // "cb"
 
@@ -339,8 +340,8 @@ export class CertificatesService {
     });
     if (!current) throw new NotFoundException(CERTIFICATE_NOT_FOUND);
 
-    // Corda que vai receber e evento só mudam em RASCUNHO (liberado = documento já entregue).
-    const touchesDraftOnly = dto.toLevelId !== undefined || dto.eventId !== undefined;
+    // Corda que vai receber, evento e modelo só mudam em RASCUNHO (liberado = documento já entregue).
+    const touchesDraftOnly = dto.toLevelId !== undefined || dto.eventId !== undefined || dto.templateId !== undefined;
     if (touchesDraftOnly && current.status !== CertificateStatus.DRAFT) {
       throw certificateError(
         HttpStatus.CONFLICT,
@@ -349,13 +350,22 @@ export class CertificatesService {
       );
     }
     if (typeof dto.toLevelId === 'number') {
-      const level = await this.prisma.graduationLevel.findFirst({ where: { id: dto.toLevelId, organizationId }, select: { id: true } });
+      const level = await this.prisma.graduationLevel.findFirst({ where: { id: dto.toLevelId, organizationId }, select: { id: true, graduationSystemId: true } });
       if (!level) throw new BadRequestException('Corda inválida para esta organização.');
+      // Mesma regra do lote (docs/CONTRATO_CERTIFICADOS_EDICAO_LOTE.md §2.4): do MESMO sistema de graduação da corda atual do aluno.
+      const currentLevel = (await currentLevels(this.prisma, organizationId, [current.studentId])).get(current.studentId);
+      if (currentLevel && currentLevel.graduationSystemId !== level.graduationSystemId) {
+        throw new BadRequestException('A corda precisa ser do mesmo sistema de graduação da corda atual do aluno.');
+      }
     }
     if (typeof dto.eventId === 'number') {
       const event = await this.prisma.event.findFirst({ where: { id: dto.eventId, organizationId }, select: { id: true, unitId: true } });
       if (!event || !scopeAllows(scope, event.unitId)) throw new BadRequestException('Evento inválido para esta organização.');
     }
+    // Troca de modelo (só rascunho): refaz a CÓPIA do desenho, como no emitir (modelo de outro grupo = 400). Com `templateId` explícito
+    // a finalidade não escolhe nada (só serviria ao padrão).
+    const resolvedTemplate =
+      dto.templateId !== undefined ? await this.templates.resolveForIssue(organizationId, dto.templateId, CertificatePurpose.OUTRO) : null;
 
     // Campo só-de-rascunho: o UPDATE leva `status: DRAFT` no WHERE (uma liberação concorrente entre a checagem acima e a gravação
     // vira 409, nunca altera um certificado já liberado).
@@ -366,7 +376,9 @@ export class CertificatesService {
       fileUrl: dto.fileUrl,
       toLevelId: dto.toLevelId,
       eventId: dto.eventId,
-      // templateId/layoutSnapshot NUNCA mudam aqui (contrato secao 7, item 3).
+      // templateId/layoutSnapshot só mudam em RASCUNHO e só por `dto.templateId` (contrato dos modelos secao 7, item 3 + exceção do
+      // contrato de edição em lote §2.4); certificado liberado nunca (409 acima).
+      ...(resolvedTemplate ? { templateId: resolvedTemplate.templateId, layoutSnapshot: resolvedTemplate.layoutSnapshot as unknown as Prisma.InputJsonValue } : {}),
     };
     try {
       let updated;

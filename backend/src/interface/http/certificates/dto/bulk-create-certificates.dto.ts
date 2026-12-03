@@ -4,16 +4,17 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
-  IsDateString,
   IsEnum,
   IsInt,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
   Min,
   MinLength,
   ValidateNested,
 } from 'class-validator';
+import { INT4_MAX, IsStrictIsoDate } from './strict-iso-date';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
@@ -24,18 +25,21 @@ const BULK_HARD_MAX = 2000;
 export class BulkCertificateItemDto {
   @IsInt()
   @Min(1)
+  @Max(INT4_MAX)
   studentId!: number;
 
   /** Corda que o aluno vai receber; omitido = a sugerida (nextLevelFor). */
   @IsOptional()
   @IsInt()
   @Min(1)
+  @Max(INT4_MAX)
   toLevelId?: number;
 
   /** Graduação concedida a que este certificado se refere (opcional; precisa ser do aluno). */
   @IsOptional()
   @IsInt()
   @Min(1)
+  @Max(INT4_MAX)
   studentGraduationId?: number;
 }
 
@@ -50,15 +54,17 @@ export class BulkCreateCertificatesDto {
   @IsOptional()
   @IsInt()
   @Min(1)
+  @Max(INT4_MAX)
   eventId?: number;
 
   @IsOptional()
   @IsInt()
   @Min(1)
+  @Max(INT4_MAX)
   templateId?: number;
 
   @IsOptional()
-  @IsDateString()
+  @IsStrictIsoDate()
   issuedAt?: string;
 
   @IsOptional()

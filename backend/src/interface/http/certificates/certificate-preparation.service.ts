@@ -1,18 +1,21 @@
 import { BadRequestException, HttpStatus, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { CertificatePurpose, CertificateStatus, ParticipantStatus, Prisma } from '@prisma/client';
-import { UnitScopeService, scopeAllows, unitScopeFilter } from '../../../shared/access/unit-scope';
+import { UnitScope, UnitScopeService, scopeAllows, unitScopeFilter } from '../../../shared/access/unit-scope';
 import { AuditAction, AuditEntity } from '../../../shared/audit/audit-actions';
 import { AuditService } from '../../../shared/audit/audit.service';
 import { AuthenticatedUser } from '../../../shared/interfaces/jwt-payload.interface';
 import { PrismaService } from '../../../shared/prisma/prisma.service';
-import { LEVEL_SELECT, levelView } from '../graduations/rope';
+import { levelView } from '../graduations/rope';
 import { nextLevelFor } from '../graduations/next-level';
 import { RankingService } from '../ranking/ranking.service';
-import { CertificateErrorCode, certificateError } from './certificate-errors';
+import { CertificateErrorCode, batchConflictOf, certificateError } from './certificate-errors';
+import { currentLevels, loadLevels } from './certificate-levels';
+import { deleteSignedFiles } from './certificate-signed-storage';
 import { CERT_INCLUDE, OMIT_SNAPSHOT, toCertificateView } from './certificate-view';
 import { CertificateTemplatesService } from './certificate-templates.service';
 import { BULK_LOCK_NS } from './certificates.service';
 import { BulkCreateCertificatesDto, CERTIFICATE_BULK_LIMIT } from './dto/bulk-create-certificates.dto';
+import { BulkDeleteCertificatesDto, BulkUpdateCertificatesDto, RegenerateCertificatesDto } from './dto/bulk-certificate-edit.dto';
 import { PrepareCandidatesQueryDto } from './dto/prepare-candidates-query.dto';
 import { ReleaseCertificatesDto } from './dto/release-certificates.dto';
 
@@ -22,8 +25,6 @@ const EVENT_NOT_FOUND = 'Evento não encontrado.';
 
 /** Alunos recalculados (ranking) por rodada: o 1º bloco sai na hora; o resto segue em segundo plano, sem estourar o pool do banco. */
 const RANKING_CHUNK = 20;
-
-const LEVEL_WITH_SYSTEM = { ...LEVEL_SELECT, graduationSystemId: true } as const;
 
 /**
  * Motivos de `skipped` na criação em lote: vocabulário FIXO de 3 códigos (o painel traduz exatamente estes); `message` é o texto em
@@ -41,6 +42,46 @@ const SKIP_MESSAGES: Record<BulkSkipReasonValue, string> = {
   STUDENT_NOT_FOUND: 'Aluno inválido para esta organização.',
   LEVEL_INVALID: 'Corda inválida para esta organização.',
 };
+
+/**
+ * Motivos de `skipped` ao editar/regenerar/excluir RASCUNHOS em lote (docs/CONTRATO_CERTIFICADOS_EDICAO_LOTE.md §1): vocabulário FIXO de
+ * 5 códigos (o painel traduz exatamente estes); `message` é o texto em português. `skipped` NUNCA é erro HTTP (a resposta é 200).
+ */
+export const EditSkipReason = {
+  RELEASED: 'RELEASED',
+  NOT_FOUND: 'NOT_FOUND',
+  LEVEL_INVALID: 'LEVEL_INVALID',
+  DUPLICATE_EVENT: 'DUPLICATE_EVENT',
+  TEMPLATE_INVALID: 'TEMPLATE_INVALID',
+} as const;
+export type EditSkipReasonValue = (typeof EditSkipReason)[keyof typeof EditSkipReason];
+
+const EDIT_SKIP_MESSAGES: Record<EditSkipReasonValue, string> = {
+  RELEASED: 'Este certificado já foi liberado e não pode ser alterado nem excluído em lote.',
+  NOT_FOUND: 'Certificado não encontrado.',
+  LEVEL_INVALID: 'Corda inválida para este certificado.',
+  DUPLICATE_EVENT: 'Este aluno já tem certificado neste evento.',
+  TEMPLATE_INVALID: 'Modelo de certificado inválido para este certificado.',
+};
+
+export interface EditSkip {
+  id: number;
+  reason: EditSkipReasonValue;
+  message: string;
+}
+
+function editSkip(id: number, reason: EditSkipReasonValue, message?: string): EditSkip {
+  return { id, reason, message: message ?? EDIT_SKIP_MESSAGES[reason] };
+}
+
+/** Chaves de `changes` do `bulk-update` (na ordem em que saem na auditoria). */
+const BULK_UPDATE_FIELDS = ['title', 'issuedAt', 'eventId', 'toLevelId', 'templateId'] as const;
+
+/** Finalidade do modelo padrão pelo evento do certificado (igual ao `bulkCreate`): batizado, outro evento ou avulso. */
+function purposeOf(eventType: string | null): CertificatePurpose {
+  if (!eventType) return CertificatePurpose.OUTRO;
+  return eventType === 'BATIZADO' ? CertificatePurpose.BATIZADO : CertificatePurpose.EVENTO;
+}
 
 /**
  * Preparação de certificados em lote (docs/CONTRATO_CERTIFICADOS_PREPARACAO.md §5): candidatos (por evento ou alunos soltos), criação
@@ -148,28 +189,14 @@ export class CertificatePreparationService {
     };
   }
 
-  /** Níveis do grupo (todos os sistemas), ordenados por sistema e `order`; `systemActive` só serve ao critério "um único sistema". */
-  private async loadLevels(organizationId: number) {
-    const rows = await this.prisma.graduationLevel.findMany({
-      where: { organizationId },
-      select: { ...LEVEL_WITH_SYSTEM, graduationSystem: { select: { isActive: true } } },
-      orderBy: [{ graduationSystemId: 'asc' }, { order: 'asc' }],
-    });
-    return rows.map(({ graduationSystem, ...level }) => ({ ...level, systemActive: graduationSystem.isActive }));
+  /** Níveis do grupo (todos os sistemas) — SSOT em `certificate-levels.ts`. */
+  private loadLevels(organizationId: number) {
+    return loadLevels(this.prisma, organizationId);
   }
 
-  /** Corda atual de cada aluno = graduação mais recente (`graduatedAt desc, id desc`). */
-  private async currentLevels(organizationId: number, studentIds: number[]) {
-    const out = new Map<number, Prisma.GraduationLevelGetPayload<{ select: typeof LEVEL_WITH_SYSTEM }>>();
-    if (studentIds.length === 0) return out;
-    const rows = await this.prisma.studentGraduation.findMany({
-      where: { organizationId, studentId: { in: studentIds } },
-      orderBy: [{ graduatedAt: 'desc' }, { id: 'desc' }],
-      distinct: ['studentId'],
-      select: { studentId: true, graduationLevel: { select: LEVEL_WITH_SYSTEM } },
-    });
-    for (const r of rows) out.set(r.studentId, r.graduationLevel);
-    return out;
+  /** Corda atual de cada aluno = graduação mais recente — SSOT em `certificate-levels.ts`. */
+  private currentLevels(organizationId: number, studentIds: number[]) {
+    return currentLevels(this.prisma, organizationId, studentIds);
   }
 
   // ------------------------------------------------------------------------------------------------------------
@@ -194,7 +221,7 @@ export class CertificatePreparationService {
     }
     // Modelo (contrato dos modelos, secao 7): informado (do grupo, senão 400) -> padrão do uso -> clássico. Resolvido UMA vez: o
     // desenho é o mesmo para o lote inteiro (cada certificado guarda a sua cópia).
-    const purpose = event ? (event.type === 'BATIZADO' ? CertificatePurpose.BATIZADO : CertificatePurpose.EVENTO) : CertificatePurpose.OUTRO;
+    const purpose = purposeOf(event?.type ?? null);
     const { templateId, layoutSnapshot } = await this.templates.resolveForIssue(organizationId, dto.templateId, purpose);
     const status = dto.status ?? CertificateStatus.DRAFT;
     const issuedAt = dto.issuedAt ? new Date(dto.issuedAt) : new Date();
@@ -414,6 +441,350 @@ export class CertificatePreparationService {
       }
     }
     return this.readView(organizationId, id);
+  }
+
+  // ------------------------------------------------------------------------------------------------------------
+  // Excluir / editar / regenerar RASCUNHOS em lote (docs/CONTRATO_CERTIFICADOS_EDICAO_LOTE.md)
+  // ------------------------------------------------------------------------------------------------------------
+
+  /**
+   * POST /certificates/bulk-delete: apaga SÓ rascunhos, com UM comando atômico (`DELETE ... WHERE status = 'DRAFT' RETURNING`): uma
+   * liberação concorrente nunca perde o certificado. O arquivo assinado do rascunho sai do disco DEPOIS do commit (falha de disco = log).
+   * Rascunho é invisível ao aluno/QR/ranking: sem recálculo de ranking.
+   */
+  async bulkDelete(organizationId: number, dto: BulkDeleteCertificatesDto, user: AuthenticatedUser): Promise<{ deleted: number; skipped: EditSkip[] }> {
+    const ids = this.uniqueEditIds(dto.ids);
+    const scope = await this.unitScope.resolve(user, organizationId);
+    const inScope = await this.prisma.certificate.findMany({
+      where: { id: { in: ids }, organizationId, student: unitScopeFilter(scope) },
+      select: { id: true },
+    });
+    let removed: Array<{ id: number; signedStorageKey: string | null }> = [];
+    if (inScope.length > 0) {
+      const scoped = inScope.map((r) => r.id);
+      removed = await this.inBatchTransaction(async (tx) => {
+        // Trava as linhas em ordem crescente de id ANTES de apagar: dois lotes com os mesmos ids em ordem diferente não dão deadlock.
+        await tx.$queryRaw`SELECT "id" FROM "Certificate" WHERE "id" IN (${Prisma.join(scoped)}) AND "organizationId" = ${organizationId} AND "status" = 'DRAFT' ORDER BY "id" FOR UPDATE`;
+        return tx.$queryRaw<Array<{ id: number; signedStorageKey: string | null }>>`DELETE FROM "Certificate" WHERE "id" IN (${Prisma.join(scoped)}) AND "organizationId" = ${organizationId} AND "status" = 'DRAFT' RETURNING "id", "signedStorageKey"`;
+      });
+    }
+    removed.sort((a, b) => a.id - b.id); // RETURNING não garante ordem: auditoria e resposta saem estáveis
+    const deletedIds = new Set(removed.map((r) => r.id));
+    const skipped: EditSkip[] = [];
+    const left = ids.filter((id) => !deletedIds.has(id));
+    if (left.length > 0) {
+      // Motivo verdadeiro APÓS a exclusão: ainda existe (no escopo) = liberado; senão inexistente/fora do escopo/outro grupo.
+      const still = new Set(
+        (await this.prisma.certificate.findMany({ where: { id: { in: left }, organizationId, student: unitScopeFilter(scope) }, select: { id: true } })).map((r) => r.id),
+      );
+      for (const id of left) skipped.push(editSkip(id, still.has(id) ? EditSkipReason.RELEASED : EditSkipReason.NOT_FOUND));
+    }
+    // Só depois do commit: o arquivo assinado é o da PRÓPRIA exclusão (RETURNING), nunca o de outro certificado.
+    await deleteSignedFiles(removed.map((r) => r.signedStorageKey), this.logger);
+    if (removed.length > 0) {
+      await this.audit.record({
+        organizationId,
+        action: AuditAction.CERTIFICATE_BULK_DELETE,
+        entity: AuditEntity.CERTIFICATE,
+        entityId: removed[0].id,
+        meta: { deleted: removed.length, skipped: skipped.length, ids: removed.slice(0, 50).map((r) => r.id) },
+      });
+    }
+    return { deleted: removed.length, skipped };
+  }
+
+  /**
+   * POST /certificates/bulk-update: aplica `changes` (título, data, evento, corda destino, modelo) nos RASCUNHOS pedidos. Cada gravação
+   * leva `status = DRAFT` no WHERE (liberação concorrente = `skipped RELEASED`, o liberado nunca é alterado); quem mexe em `eventId` roda
+   * sob o MESMO advisory lock do lote (um certificado por aluno e evento).
+   */
+  async bulkUpdate(organizationId: number, dto: BulkUpdateCertificatesDto, user: AuthenticatedUser): Promise<{ updated: number; skipped: EditSkip[] }> {
+    const changes = dto.changes;
+    const fields = BULK_UPDATE_FIELDS.filter((key) => changes[key] !== undefined);
+    if (fields.length === 0) throw new BadRequestException('Informe ao menos uma alteração em changes.');
+    const ids = this.uniqueEditIds(dto.ids);
+    const scope = await this.unitScope.resolve(user, organizationId);
+
+    // Evento e modelo inválidos (de outro grupo/fora do escopo) = 400 para o lote inteiro, como no PATCH.
+    let targetEventType: string | null = null;
+    if (typeof changes.eventId === 'number') {
+      const event = await this.prisma.event.findFirst({ where: { id: changes.eventId, organizationId }, select: { id: true, type: true, unitId: true } });
+      if (!event || !scopeAllows(scope, event.unitId)) throw new BadRequestException('Evento inválido para esta organização.');
+      targetEventType = event.type;
+    }
+    const resolveTemplate = this.templateResolver(organizationId);
+    if (changes.templateId !== undefined) await resolveTemplate(changes.templateId, CertificatePurpose.OUTRO, true);
+
+    const rows = await this.loadEditable(organizationId, scope, ids);
+    const skipped: EditSkip[] = [];
+    const skip = (id: number, reason: EditSkipReasonValue, message?: string) => skipped.push(editSkip(id, reason, message));
+    const drafts = this.draftsOf(ids, rows, skip);
+
+    // Corda destino: do grupo e do MESMO sistema de graduação da corda atual do aluno (sem graduação: qualquer corda do grupo).
+    const levels = typeof changes.toLevelId === 'number' && drafts.length > 0 ? await loadLevels(this.prisma, organizationId) : [];
+    const targetLevel = typeof changes.toLevelId === 'number' ? levels.find((l) => l.id === changes.toLevelId) : undefined;
+    const currentByStudent = targetLevel ? await currentLevels(this.prisma, organizationId, drafts.map((d) => d.studentId)) : new Map<number, { graduationSystemId: number }>();
+
+    interface Todo {
+      id: number;
+      studentId: number;
+      layoutSnapshot?: Prisma.InputJsonValue;
+      templateId?: number | null;
+    }
+    const todo: Todo[] = [];
+    for (const row of drafts) {
+      if (typeof changes.toLevelId === 'number') {
+        if (!targetLevel) {
+          skip(row.id, EditSkipReason.LEVEL_INVALID, 'Corda inválida para esta organização.');
+          continue;
+        }
+        const current = currentByStudent.get(row.studentId);
+        if (current && current.graduationSystemId !== targetLevel.graduationSystemId) {
+          skip(row.id, EditSkipReason.LEVEL_INVALID, 'A corda precisa ser do mesmo sistema de graduação da corda atual do aluno.');
+          continue;
+        }
+      }
+      const item: Todo = { id: row.id, studentId: row.studentId };
+      if (changes.templateId !== undefined) {
+        // Mesma resolução do emitir: o desenho é copiado de novo (uma resolução por finalidade distinta, em cache).
+        const eventType = changes.eventId === undefined ? (row.event?.type ?? null) : changes.eventId === null ? null : targetEventType;
+        const resolved = await resolveTemplate(changes.templateId, purposeOf(eventType));
+        if (!resolved) {
+          skip(row.id, EditSkipReason.TEMPLATE_INVALID);
+          continue;
+        }
+        item.templateId = resolved.templateId;
+        item.layoutSnapshot = resolved.layoutSnapshot as unknown as Prisma.InputJsonValue;
+      }
+      todo.push(item);
+    }
+
+    const updatedIds: number[] = [];
+    if (todo.length > 0) {
+      await this.inBatchTransaction(
+        async (tx) => {
+          // Mexe em evento: mesma trava por grupo do lote/PATCH (dois pedidos simultâneos não furam "um certificado por aluno e evento").
+          if (changes.eventId !== undefined) await tx.$executeRaw`SELECT pg_advisory_xact_lock(${BULK_LOCK_NS}::int, ${organizationId}::int)`;
+          const holders = new Map<number, number[]>();
+          if (typeof changes.eventId === 'number') {
+            const existing = await tx.certificate.findMany({
+              where: { organizationId, eventId: changes.eventId, studentId: { in: todo.map((t) => t.studentId) } },
+              select: { id: true, studentId: true },
+            });
+            for (const e of existing) holders.set(e.studentId, [...(holders.get(e.studentId) ?? []), e.id]);
+          }
+          // `DUPLICATE_EVENT` é decidido NA ordem pedida em `ids` (o primeiro do aluno entra) ...
+          const claimed = new Set<number>();
+          const writes: Todo[] = [];
+          for (const item of todo) {
+            if (typeof changes.eventId === 'number') {
+              const otherHolds = (holders.get(item.studentId) ?? []).some((id) => id !== item.id);
+              if (otherHolds || claimed.has(item.studentId)) {
+                skip(item.id, EditSkipReason.DUPLICATE_EVENT);
+                continue;
+              }
+              claimed.add(item.studentId);
+            }
+            writes.push(item);
+          }
+          // ... mas a GRAVAÇÃO é em ordem crescente de id: todo lote trava as linhas na mesma ordem (lotes simultâneos com os mesmos ids
+          // em ordem diferente não se enroscam em deadlock).
+          writes.sort((a, b) => a.id - b.id);
+          for (const item of writes) {
+            const data: Prisma.CertificateUncheckedUpdateManyInput = {
+              ...(changes.title !== undefined ? { title: changes.title } : {}),
+              ...(changes.issuedAt !== undefined ? { issuedAt: new Date(changes.issuedAt) } : {}),
+              ...(changes.eventId !== undefined ? { eventId: changes.eventId } : {}),
+              ...(changes.toLevelId !== undefined ? { toLevelId: changes.toLevelId } : {}),
+              ...(item.layoutSnapshot !== undefined ? { templateId: item.templateId, layoutSnapshot: item.layoutSnapshot } : {}),
+            };
+            // `status = DRAFT` de NOVO no WHERE: uma liberação concorrente desde a leitura acima nunca é alterada.
+            const result = await tx.certificate.updateMany({ where: { id: item.id, organizationId, status: CertificateStatus.DRAFT }, data });
+            if (result.count > 0) {
+              updatedIds.push(item.id);
+              continue;
+            }
+            const stillThere = await tx.certificate.findFirst({ where: { id: item.id, organizationId }, select: { id: true } });
+            skip(item.id, stillThere ? EditSkipReason.RELEASED : EditSkipReason.NOT_FOUND);
+          }
+        },
+        { timeout: 60_000, maxWait: 10_000 },
+      );
+    }
+
+    if (updatedIds.length > 0) {
+      await this.audit.record({
+        organizationId,
+        action: AuditAction.CERTIFICATE_BULK_UPDATE,
+        entity: AuditEntity.CERTIFICATE,
+        entityId: updatedIds[0],
+        meta: {
+          updated: updatedIds.length,
+          skipped: skipped.length,
+          fields,
+          ...(changes.eventId !== undefined ? { eventId: changes.eventId } : {}),
+          ...(changes.toLevelId !== undefined ? { toLevelId: changes.toLevelId } : {}),
+          ...(changes.templateId !== undefined ? { templateId: changes.templateId } : {}),
+          ids: updatedIds.slice(0, 50),
+        },
+      });
+    }
+    return { updated: updatedIds.length, skipped };
+  }
+
+  /**
+   * POST /certificates/regenerate: refaz o que é CONGELADO no rascunho (cópia do desenho e cordas atual/próxima) pelos dados de hoje.
+   * Título, data, evento, aluno e código de verificação ficam. Modelo: o do corpo, senão o do próprio certificado, senão o padrão da
+   * finalidade (igual ao emitir). `recalculateLevels = false` mantém a corda destino.
+   */
+  async regenerate(organizationId: number, dto: RegenerateCertificatesDto, user: AuthenticatedUser): Promise<{ regenerated: number; skipped: EditSkip[] }> {
+    const ids = this.uniqueEditIds(dto.ids);
+    const recalculate = dto.recalculateLevels ?? true;
+    const scope = await this.unitScope.resolve(user, organizationId);
+    const resolveTemplate = this.templateResolver(organizationId);
+    if (dto.templateId !== undefined) await resolveTemplate(dto.templateId, CertificatePurpose.OUTRO, true);
+
+    const rows = await this.loadEditable(organizationId, scope, ids);
+    const skipped: EditSkip[] = [];
+    const skip = (id: number, reason: EditSkipReasonValue, message?: string) => skipped.push(editSkip(id, reason, message));
+    const drafts = this.draftsOf(ids, rows, skip);
+
+    const [levels, currentByStudent] = drafts.length > 0
+      ? await Promise.all([loadLevels(this.prisma, organizationId), currentLevels(this.prisma, organizationId, drafts.map((d) => d.studentId))])
+      : [[], new Map()];
+    const activeLevels = levels.filter((l) => l.systemActive);
+
+    interface Todo {
+      id: number;
+      templateId: number | null;
+      layoutSnapshot: Prisma.InputJsonValue;
+      fromLevelId: number | null;
+      toLevelId: number | null;
+    }
+    const todo: Todo[] = [];
+    for (const row of drafts) {
+      const resolved = await resolveTemplate(dto.templateId ?? row.templateId ?? undefined, purposeOf(row.event?.type ?? null));
+      if (!resolved) {
+        skip(row.id, EditSkipReason.TEMPLATE_INVALID);
+        continue;
+      }
+      const current = currentByStudent.get(row.studentId) ?? null;
+      todo.push({
+        id: row.id,
+        templateId: resolved.templateId,
+        layoutSnapshot: resolved.layoutSnapshot as unknown as Prisma.InputJsonValue,
+        fromLevelId: current?.id ?? null,
+        toLevelId: recalculate ? (nextLevelFor(current, current ? levels : activeLevels)?.id ?? null) : row.toLevelId,
+      });
+    }
+
+    const regeneratedIds: number[] = [];
+    if (todo.length > 0) {
+      await this.inBatchTransaction(
+        async (tx) => {
+          // Em ordem crescente de id: lotes simultâneos travam as linhas na mesma ordem (sem deadlock).
+          for (const item of [...todo].sort((a, b) => a.id - b.id)) {
+            // `status = DRAFT` de NOVO no WHERE (liberação concorrente nunca é alterada).
+            const result = await tx.certificate.updateMany({
+              where: { id: item.id, organizationId, status: CertificateStatus.DRAFT },
+              data: { templateId: item.templateId, layoutSnapshot: item.layoutSnapshot, fromLevelId: item.fromLevelId, toLevelId: item.toLevelId },
+            });
+            if (result.count > 0) {
+              regeneratedIds.push(item.id);
+              continue;
+            }
+            const stillThere = await tx.certificate.findFirst({ where: { id: item.id, organizationId }, select: { id: true } });
+            skip(item.id, stillThere ? EditSkipReason.RELEASED : EditSkipReason.NOT_FOUND);
+          }
+        },
+        { timeout: 60_000, maxWait: 10_000 },
+      );
+    }
+
+    if (regeneratedIds.length > 0) {
+      await this.audit.record({
+        organizationId,
+        action: AuditAction.CERTIFICATE_REGENERATE,
+        entity: AuditEntity.CERTIFICATE,
+        entityId: regeneratedIds[0],
+        meta: {
+          regenerated: regeneratedIds.length,
+          skipped: skipped.length,
+          templateId: dto.templateId ?? null,
+          recalculateLevels: recalculate,
+          ids: regeneratedIds.slice(0, 50),
+        },
+      });
+    }
+    return { regenerated: regeneratedIds.length, skipped };
+  }
+
+  /**
+   * Transação dos lotes de edição. Um deadlock/conflito residual (40P01/40001; ex.: outro lote ou uma liberação em paralelo mexendo nos
+   * mesmos certificados) vira 409 BULK_CONFLICT em português — nunca 500 — e nada da transação fica gravado.
+   */
+  private async inBatchTransaction<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>, options: { timeout?: number; maxWait?: number } = { timeout: 60_000, maxWait: 10_000 }): Promise<T> {
+    try {
+      return await this.prisma.$transaction(fn, options);
+    } catch (error) {
+      throw batchConflictOf(error) ?? error;
+    }
+  }
+
+  /** `ids` do lote: acima de 300 = 409 BULK_LIMIT (conferido no tamanho recebido, antes de deduplicar); repetidos saem. */
+  private uniqueEditIds(ids: number[]): number[] {
+    if (ids.length > CERTIFICATE_BULK_LIMIT) {
+      throw certificateError(
+        HttpStatus.CONFLICT,
+        CertificateErrorCode.BULK_LIMIT,
+        `Um lote aceita no máximo ${CERTIFICATE_BULK_LIMIT} certificados; divida em mais de um lote.`,
+      );
+    }
+    return [...new Set(ids)];
+  }
+
+  /** Certificados pedidos que existem NO grupo e NO escopo de unidade do usuário (o resto é `NOT_FOUND`, indistinguível). */
+  private loadEditable(organizationId: number, scope: UnitScope, ids: number[]) {
+    return this.prisma.certificate.findMany({
+      where: { id: { in: ids }, organizationId, student: unitScopeFilter(scope) },
+      select: { id: true, studentId: true, status: true, templateId: true, toLevelId: true, event: { select: { type: true } } },
+    });
+  }
+
+  /** Separa os rascunhos (na ordem pedida); inexistente/fora do escopo = NOT_FOUND, liberado = RELEASED. */
+  private draftsOf<T extends { id: number; status: CertificateStatus }>(ids: number[], rows: T[], skip: (id: number, reason: EditSkipReasonValue) => void): T[] {
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const drafts: T[] = [];
+    for (const id of ids) {
+      const row = byId.get(id);
+      if (!row) skip(id, EditSkipReason.NOT_FOUND);
+      else if (row.status !== CertificateStatus.DRAFT) skip(id, EditSkipReason.RELEASED);
+      else drafts.push(row);
+    }
+    return drafts;
+  }
+
+  /**
+   * Resolve o modelo (`resolveForIssue`, igual ao emitir) UMA vez por modelo+finalidade. `strict` (validação do corpo): modelo de outro
+   * grupo = 400 para o lote inteiro. Sem `strict`, falha de modelo vira `null` (o item é pulado como TEMPLATE_INVALID).
+   */
+  private templateResolver(organizationId: number) {
+    type Resolved = Awaited<ReturnType<CertificateTemplatesService['resolveForIssue']>>;
+    const cache = new Map<string, Resolved | null>();
+    return async (templateId: number | undefined, purpose: CertificatePurpose, strict = false): Promise<Resolved | null> => {
+      const key = `${templateId ?? 'padrao'}:${purpose}`;
+      const hit = cache.get(key);
+      if (hit !== undefined) return hit;
+      try {
+        const resolved = await this.templates.resolveForIssue(organizationId, templateId, purpose);
+        cache.set(key, resolved);
+        return resolved;
+      } catch (error) {
+        if (strict || !(error instanceof BadRequestException)) throw error;
+        cache.set(key, null);
+        return null;
+      }
+    };
   }
 
   private async findScoped(organizationId: number, id: number, user: AuthenticatedUser) {
