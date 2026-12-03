@@ -11,6 +11,7 @@ import {
   FileX2,
   Pencil,
   QrCode,
+  RefreshCw,
   Send,
   Trash2,
   Undo2,
@@ -25,6 +26,7 @@ import { StudentAvatar } from "@/components/painel/student-avatar";
 import { StudentPicker } from "@/components/painel/student-picker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
   Dialog,
@@ -37,11 +39,13 @@ import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/comp
 import { useIsMobile } from "@/hooks/use-mobile";
 import { errorMessage } from "@/lib/api";
 import { useListParams } from "@/lib/list-params";
+import { plural } from "@/lib/plural";
 import { useCan } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { NativeSelect } from "@/modules/aulas/native-select";
 import {
   certificates,
+  useBulkDeleteDrafts,
   useCertificateEvents,
   useReleaseCertificate,
   useRemoveSigned,
@@ -54,6 +58,7 @@ import {
   certificateLink,
   certificateToEdit,
   downloadCertificatePdf,
+  downloadCertificatesZip,
   downloadSignedCertificate,
   editSchema,
   emptyCertificateFilters,
@@ -66,11 +71,27 @@ import {
   toEditPayload,
   toIssuePayload,
   validateSignedFile,
+  zipErrorMessage,
+  zipSummary,
   type Certificate,
   type CertificateFilters,
   type EditValues,
   type IssueValues,
 } from "./certificate-utils";
+import {
+  BulkEditDialog,
+  EditDraftDialog,
+  RegenerateDialog,
+  ResultDialog,
+  SelectionBar,
+  deleteDescription,
+  deleteTitle,
+  outcomeSummary,
+  useCertificateSelection,
+  type BatchOutcome,
+  type BatchResult,
+  type SelectedCertificate,
+} from "./edicao";
 import { TemplateSelect } from "./modelos/template-select";
 import { RopeChip } from "./rope-chip";
 
@@ -165,9 +186,30 @@ export function CertificadosPage({
   const [uploadFor, setUploadFor] = useState<Certificate | null>(null);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
 
+  // Edição em lote de rascunhos (docs/CONTRATO_CERTIFICADOS_EDICAO_LOTE.md): seleção, diálogos e resultado.
+  const selection = useCertificateSelection();
+  const bulkDelete = useBulkDeleteDrafts();
+  const [editingDraft, setEditingDraft] = useState<Certificate | null>(null);
+  /** Qual ação em lote está aberta e sobre quais rascunhos. `fromSelection`: ao terminar, a seleção é limpa. */
+  const [batch, setBatch] = useState<{
+    kind: "edit" | "regenerate" | "delete";
+    ids: number[];
+    releasedCount: number;
+    fromSelection: boolean;
+    names: ReadonlyMap<number, SelectedCertificate>;
+  } | null>(null);
+  const [batchResult, setBatchResult] = useState<BatchResult | null>(null);
+  const [zippingSelection, setZippingSelection] = useState(false);
+
   const { filters } = lp;
   const hasFilter = !!(filters.studentId || filters.from || filters.to || filters.status || filters.eventId || filters.signed);
   const events = eventsQuery.data ?? [];
+  const pageRows = list.items ?? [];
+  const { refresh: refreshSelection } = selection;
+  useEffect(() => {
+    // Liberou/retirou a liberação de uma linha marcada: a contagem de rascunhos × liberados acompanha.
+    refreshSelection(list.items ?? []);
+  }, [list.items, refreshSelection]);
   const filterEventId = filters.eventId ? Number(filters.eventId) : null;
   const filterEvent = filterEventId ? events.find((e) => e.id === filterEventId) : undefined;
 
@@ -221,11 +263,56 @@ export function CertificadosPage({
     uploadSigned.mutate({ id: target.id, file });
   }
 
+  function openBatch(kind: "edit" | "regenerate" | "delete") {
+    const { draftIds, releasedCount } = selection.summary;
+    setBatch({ kind, ids: draftIds, releasedCount, fromSelection: true, names: new Map(selection.map) });
+  }
+
+  function regenerateOne(c: Certificate) {
+    setBatch({
+      kind: "regenerate",
+      ids: [c.id],
+      releasedCount: 0,
+      fromSelection: false,
+      names: new Map([[c.id, { id: c.id, status: "DRAFT", studentName: c.student.name, title: c.title }]]),
+    });
+  }
+
+  /** Fim de uma ação em lote: limpa a seleção (se veio dela), avisa com o resumo e, havendo ignorados, abre o resultado agrupado. */
+  function finishBatch(outcome: BatchOutcome) {
+    if (!batch) return;
+    if (batch.fromSelection) selection.clear();
+    const summary = outcomeSummary(outcome);
+    if (outcome.count > 0) toast.success(summary);
+    else toast.error(summary);
+    if (outcome.skipped.length > 0) setBatchResult({ outcome, names: batch.names });
+  }
+
+  async function downloadSelectionZip() {
+    setZippingSelection(true);
+    try {
+      const result = await downloadCertificatesZip({ ids: selection.summary.allIds, versao: "gerado" });
+      toast.success(zipSummary(result));
+    } catch (error) {
+      toast.error(zipErrorMessage(error));
+    } finally {
+      setZippingSelection(false);
+    }
+  }
+
   const pdfLabel = (c: Certificate) => (downloadingId === c.id ? "Baixando…" : "Baixar PDF");
 
   const columns: Column<Certificate>[] = [
     { id: "student", header: "Aluno", sortValue: (c) => c.student.name, className: "min-w-36", cell: (c) => (
         <span className="flex items-center gap-2 font-medium">
+          <label className="-m-3 grid shrink-0 cursor-pointer place-items-center p-3 md:-m-2 md:p-2">
+            <Checkbox
+              checked={selection.has(c.id)}
+              onCheckedChange={(next) => selection.toggle(c, next === true)}
+              aria-label={`Selecionar ${c.student.name}`}
+              className="size-5"
+            />
+          </label>
           <StudentAvatar name={c.student.name} photo={c.student.photo} />
           {c.student.name}
         </span>
@@ -297,9 +384,11 @@ export function CertificadosPage({
             ? { key: "unrelease", label: "Retirar liberação", icon: Undo2, primary: true, disabled: unrelease.isPending, onSelect: () => unrelease.mutate(c.id) }
             : { key: "release", label: "Liberar", icon: Send, primary: true, disabled: release.isPending, onSelect: () => release.mutate(c.id) }),
         { key: "pdf", label: pdfLabel(c), ariaLabel: "Baixar PDF", icon: Download, primary: true, disabled: busy, onSelect: () => void downloadPdf(c) },
-        canEdit && { key: "edit", label: "Editar", icon: Pencil, primary: true, onSelect: () => setEditing(c) },
+        // Rascunho: diálogo completo (título, data, evento, corda destino, modelo); liberado: só título, data e link.
+        canEdit && { key: "edit", label: "Editar", icon: Pencil, primary: true, onSelect: () => (isReleased(c) ? setEditing(c) : setEditingDraft(c)) },
       ],
       secondary: [
+        canEdit && !isReleased(c) && { key: "regenerate", label: "Regenerar", icon: RefreshCw, onSelect: () => regenerateOne(c) },
         { key: "verify", label: "Verificação", icon: QrCode, onSelect: () => setViewing(c) },
         canEdit && { key: "upload", label: "Enviar assinado", icon: Upload, disabled: uploadSigned.isPending, onSelect: () => pickSigned(c) },
         !!c.hasSigned && { key: "signed", label: "Baixar assinado", icon: FileDown, disabled: busy, onSelect: () => void downloadSigned(c) },
@@ -346,6 +435,23 @@ export function CertificadosPage({
 
       {filterEventId !== null && (
         <BatchBar eventId={filterEventId} eventTitle={filterEvent?.title ?? null} status={filters.status} canEdit={canEdit} />
+      )}
+
+      {(pageRows.length > 0 || selection.summary.total > 0) && (
+        <SelectionBar
+          summary={selection.summary}
+          pageRows={pageRows.length}
+          pageSelected={pageRows.filter((c) => selection.has(c.id)).length}
+          onTogglePage={(checked) => selection.setMany(pageRows, checked)}
+          onClear={selection.clear}
+          canEdit={canEdit}
+          canDelete={canDelete}
+          zipping={zippingSelection}
+          onEdit={() => openBatch("edit")}
+          onRegenerate={() => openBatch("regenerate")}
+          onDelete={() => openBatch("delete")}
+          onZip={() => void downloadSelectionZip()}
+        />
       )}
 
       <input
@@ -432,6 +538,7 @@ export function CertificadosPage({
         }
         rowActions={rowActions}
         cardsBelow={CARDS_BELOW}
+        rowClassName={(c) => (selection.has(c.id) ? (isMobile ? "rounded-xl ring-2 ring-primary/50" : "bg-primary/5") : undefined)}
       />
 
       <FormDialog<IssueValues>
@@ -567,6 +674,35 @@ export function CertificadosPage({
           </>
         )}
       </FormDialog>
+
+      <EditDraftDialog certificate={editingDraft} onOpenChange={(open) => !open && setEditingDraft(null)} />
+
+      <BulkEditDialog
+        open={batch?.kind === "edit"}
+        onOpenChange={(open) => !open && setBatch(null)}
+        draftIds={batch?.ids ?? []}
+        releasedCount={batch?.releasedCount ?? 0}
+        onDone={finishBatch}
+      />
+
+      <RegenerateDialog
+        open={batch?.kind === "regenerate"}
+        onOpenChange={(open) => !open && setBatch(null)}
+        draftIds={batch?.ids ?? []}
+        releasedCount={batch?.releasedCount ?? 0}
+        onDone={finishBatch}
+      />
+
+      <ConfirmDialog
+        open={batch?.kind === "delete"}
+        onOpenChange={(open) => !open && setBatch(null)}
+        title={deleteTitle(batch?.ids.length ?? 0)}
+        description={deleteDescription(batch?.ids.length ?? 0, batch?.releasedCount ?? 0)}
+        confirmLabel={`Excluir ${plural(batch?.ids.length ?? 0, "rascunho")}`}
+        onConfirm={async () => finishBatch(await bulkDelete.mutateAsync({ ids: batch?.ids ?? [] }))}
+      />
+
+      <ResultDialog result={batchResult} onClose={() => setBatchResult(null)} />
 
       <Dialog open={viewing !== null} onOpenChange={(open) => !open && setViewing(null)}>
         <DialogContent>

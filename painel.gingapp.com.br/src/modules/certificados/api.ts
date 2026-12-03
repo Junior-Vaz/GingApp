@@ -10,6 +10,15 @@ import {
   type CertificateRope,
   type CertificateStatus,
 } from "./certificate-utils";
+import {
+  editErrorMessage,
+  parseBatchResult,
+  type BatchAction,
+  type BatchOutcome,
+  type BulkChanges,
+  type DraftPatch,
+  type RegenerateBody,
+} from "./edicao/edicao-utils";
 
 type CertificateInput = Record<string, unknown>;
 
@@ -221,4 +230,44 @@ export function bulkErrorMessage(error: unknown): string {
   }
   if (error instanceof TypeError) return "Sem conexão com o servidor. Verifique a internet e tente de novo.";
   return "Não foi possível criar os certificados.";
+}
+
+// ------------------------------------------------------------------ editar, regenerar e excluir rascunhos (contrato de edição em lote §2)
+
+/**
+ * POST de um lote de rascunhos. A resposta é lida pelas chaves EXATAS do servidor (`parseBatchResult`); o erro vira toast
+ * em português por `code`/status. Quem chama decide o resto (fechar diálogo, limpar seleção, mostrar o resultado).
+ */
+function useBatchMutation<TVars>(action: BatchAction, path: string, toBody: (vars: TVars) => unknown) {
+  const invalidate = useInvalidate();
+  return useMutation<BatchOutcome, unknown, TVars>({
+    mutationFn: async (vars) => parseBatchResult(action, await api.post<unknown>(path, toBody(vars))),
+    onSuccess: () => void invalidate(),
+    onError: (error) => toast.error(editErrorMessage(error, action)),
+  });
+}
+
+/** POST /certificates/bulk-update { ids, changes } -> { updated, skipped }. */
+export const useBulkUpdate = () =>
+  useBatchMutation<{ ids: number[]; changes: BulkChanges }>("update", "/certificates/bulk-update", (v) => v);
+
+/** POST /certificates/bulk-delete { ids } -> { deleted, skipped } (só rascunhos; liberados viram skipped). */
+export const useBulkDeleteDrafts = () =>
+  useBatchMutation<{ ids: number[] }>("delete", "/certificates/bulk-delete", (v) => ({ ids: v.ids }));
+
+/** POST /certificates/regenerate { ids, templateId?, recalculateLevels } -> { regenerated, skipped }. */
+export const useRegenerateDrafts = () =>
+  useBatchMutation<RegenerateBody>("regenerate", "/certificates/regenerate", (v) => v);
+
+/** PATCH /certificates/:id de UM rascunho, com só o que mudou (title, issuedAt, eventId, toLevelId, templateId, fileUrl). */
+export function useUpdateDraft() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: number; patch: DraftPatch }) => api.patch<Certificate>(`/certificates/${id}`, patch),
+    onSuccess: () => {
+      void invalidate();
+      toast.success("Certificado atualizado.");
+    },
+    onError: (error) => toast.error(editErrorMessage(error, "edit")),
+  });
 }

@@ -272,6 +272,9 @@ describe('rótulos de auditoria', () => {
       CERTIFICATE_SIGNED_UPLOAD: 'Certificado assinado enviado',
       CERTIFICATE_SIGNED_DELETE: 'Certificado assinado removido',
       CERTIFICATE_EXPORT: 'Certificados exportados (ZIP)',
+      CERTIFICATE_BULK_UPDATE: 'Certificados editados em lote',
+      CERTIFICATE_BULK_DELETE: 'Rascunhos de certificado excluídos em lote',
+      CERTIFICATE_REGENERATE: 'Rascunhos de certificado regenerados',
     }
     const values = auditActionOptions().map((o) => o.value)
     for (const [code, label] of Object.entries(expected)) {

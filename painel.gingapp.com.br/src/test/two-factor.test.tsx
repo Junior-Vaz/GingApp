@@ -142,6 +142,9 @@ describe("rótulos de auditoria dos certificados em lote", () => {
       CERTIFICATE_SIGNED_UPLOAD: "Certificado assinado enviado",
       CERTIFICATE_SIGNED_DELETE: "Certificado assinado removido",
       CERTIFICATE_EXPORT: "Certificados exportados (ZIP)",
+      CERTIFICATE_BULK_UPDATE: "Certificados editados em lote",
+      CERTIFICATE_BULK_DELETE: "Rascunhos de certificado excluídos em lote",
+      CERTIFICATE_REGENERATE: "Rascunhos de certificado regenerados",
     };
     for (const [code, label] of Object.entries(expected)) {
       expect(actionLabel(code), code).toBe(label);

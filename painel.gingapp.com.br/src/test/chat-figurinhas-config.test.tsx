@@ -253,7 +253,8 @@ describe("Figurinhas", () => {
     await waitFor(() => expect(counter).toHaveTextContent("40/40"));
     expect(screen.getByRole("status")).toHaveTextContent("40 figurinhas ativas");
     expect(screen.getByLabelText("Imagem")).toBeDisabled();
-  });
+    // Renderiza 40 cartões: ~2 s sozinho, estoura os 5 s padrão com a suíte inteira disputando CPU (provado no gate de 2026-12-03).
+  }, 30_000);
 
   it("413 do servidor vira aviso de tamanho", async () => {
     state.overrides["POST /chat/stickers"] = () =>
